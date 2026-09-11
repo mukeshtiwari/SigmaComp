@@ -1,0 +1,6 @@
+(include_subdirs qualified)
+(rocq.theory
+ (name GeneralisedSigma)
+ (synopsis "Multi-round (2mu+1)-move sigma protocols and (k1,...,kmu)-special soundness")
+ (modules (:standard))
+ (theories Stdlib Algebra Utility Probability Crypto Compiler))

@@ -1,0 +1,6 @@
+(include_subdirs qualified)
+(rocq.theory
+ (name Examples)
+ (synopsis "Concrete group instances of the verified compiler")
+ (modules (:standard))
+ (theories Stdlib Algebra Utility Probability Crypto Coqprime Bignums Compiler GeneralisedSigma))
