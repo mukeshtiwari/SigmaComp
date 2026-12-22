@@ -265,11 +265,10 @@ Section CompTyped.
 
     Definition interp (lf : list F) (Hlfn : lf <> List.nil)
       (Hnd : List.NoDup lf) (Hall : ∀ x : F, List.In x lf)
-      (r : @comp_rel G) : sigma_pkg :=
+      (r : @comp_rel G) : sigma_pkg F :=
       {|
         pk_wit := comp_witnessC r;
         pk_ann := comp_ann_tC r;
-        pk_chal := F;
         pk_resp := compact_tC r;
         pk_rand := comp_randC r;
         pk_rel := comp_rel_holdsC r;

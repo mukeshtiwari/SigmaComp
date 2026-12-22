@@ -10,7 +10,11 @@ Import ListNotations.
   What a typed Σ-protocol is: a package of prover, simulator and
   verifier for a fixed statement, together with their laws.
 
-  Three moves only in this step, and the statement is baked into the
+  The challenge type C is a parameter of the package, not a field:
+  the binary rules (AND, OR) compose two packages over the same
+  challenge type.
+
+  Three moves only, and the statement is baked into the
   package (as it is in Composition.comp_rel): pk_rel is a predicate on
   witnesses, not a relation between statements and witnesses.
 
@@ -37,48 +41,64 @@ Import ListNotations.
   proved here; those are step 2.
 *)
 
-Record sigma_pkg : Type := {
+Record sigma_pkg (C : Type) : Type := {
   pk_wit : Type;
   pk_ann : Type;
-  pk_chal : Type;
   pk_resp : Type;
   pk_rand : Type;
 
   pk_rel : pk_wit -> Prop;
   (* the commitment never sees the challenge *)
   pk_commit : pk_wit -> pk_rand -> pk_ann;
-  pk_respond : pk_wit -> pk_rand -> pk_chal -> pk_resp;
-  pk_sim : pk_rand -> pk_chal -> pk_ann * pk_resp;
-  pk_verify : pk_ann -> pk_chal -> pk_resp -> bool;
+  pk_respond : pk_wit -> pk_rand -> C -> pk_resp;
+  pk_sim : pk_rand -> C -> pk_ann * pk_resp;
+  pk_verify : pk_ann -> C -> pk_resp -> bool;
   pk_rdist : dist pk_rand;
 
-  pk_complete : ∀ (w : pk_wit) (s : pk_rand) (c : pk_chal),
+  pk_complete : ∀ (w : pk_wit) (s : pk_rand) (c : C),
     pk_rel w ->
     pk_verify (pk_commit w s) c (pk_respond w s c) = true;
-  pk_sim_accepts : ∀ (s : pk_rand) (c : pk_chal),
+  pk_sim_accepts : ∀ (s : pk_rand) (c : C),
     pk_verify (fst (pk_sim s c)) c (snd (pk_sim s c)) = true;
-  pk_sound : ∀ (a : pk_ann) (c c' : pk_chal) (z z' : pk_resp),
+  pk_sound : ∀ (a : pk_ann) (c c' : C) (z z' : pk_resp),
     c <> c' ->
     pk_verify a c z = true -> pk_verify a c' z' = true ->
     ∃ w : pk_wit, pk_rel w;
-  pk_shvzk : ∀ (w : pk_wit) (c : pk_chal),
+  pk_shvzk : ∀ (w : pk_wit) (c : C),
     pk_rel w ->
     dist_equiv
       (Bind pk_rdist (fun s => Ret (pk_commit w s, pk_respond w s c)))
       (Bind pk_rdist (fun s => Ret (pk_sim s c)))
 }.
 
+Arguments pk_wit {C} _.
+Arguments pk_ann {C} _.
+Arguments pk_resp {C} _.
+Arguments pk_rand {C} _.
+Arguments pk_rel {C} _ _.
+Arguments pk_commit {C} _ _ _.
+Arguments pk_respond {C} _ _ _ _.
+Arguments pk_sim {C} _ _ _.
+Arguments pk_verify {C} _ _ _ _.
+Arguments pk_rdist {C} _.
+Arguments pk_complete {C} _ _ _ _ _.
+Arguments pk_sim_accepts {C} _ _ _.
+Arguments pk_sound {C} _ _ _ _ _ _ _ _ _.
+Arguments pk_shvzk {C} _ _ _ _.
+
 (* The protocol shape of a package: announcement, coin, response,
    verdict. *)
-Definition pkg_proto (P : sigma_pkg) : proto [P2V; V2P; P2V] :=
+Definition pkg_proto {C : Type} (P : sigma_pkg C) :
+  proto [P2V; V2P; P2V] :=
   Send (pk_ann P) (fun a =>
-  Coin (pk_chal P) (fun c =>
+  Coin C (fun c =>
   Send (pk_resp P) (fun z =>
   Done (pk_verify P a c z)))).
 
 (* T1.1 *)
 Lemma accept_pkg_proto :
-  ∀ (P : sigma_pkg) (a : pk_ann P) (c : pk_chal P) (z : pk_resp P),
+  ∀ (C : Type) (P : sigma_pkg C) (a : pk_ann P) (c : C)
+    (z : pk_resp P),
   accept (pkg_proto P) (existT _ a (existT _ c (existT _ z tt))) =
   pk_verify P a c z.
 Proof.

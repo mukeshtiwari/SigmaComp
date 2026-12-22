@@ -26,7 +26,7 @@ Import VectorNotations.
 
   For each one this file states
   - the carrier types interp computes (witness, announcement,
-    challenge, response, randomness), all by reflexivity, and
+    response, randomness; the challenge type is F), all by reflexivity, and
   - the relation the package proves, in its textbook form (via the
     instance lemmas of LinearRelation.v).
 
@@ -82,7 +82,6 @@ Section Examples.
     ∀ (g h : G),
     pk_wit (interpC (schnorr g h)) = Vector.t F 1 ∧
     pk_ann (interpC (schnorr g h)) = Vector.t G 1 ∧
-    pk_chal (interpC (schnorr g h)) = F ∧
     pk_resp (interpC (schnorr g h)) = Vector.t F 1 ∧
     pk_rand (interpC (schnorr g h)) = Vector.t F 1.
   Proof.
@@ -107,7 +106,6 @@ Section Examples.
     ∀ (g₁ g₂ h₁ h₂ : G),
     pk_wit (interpC (chaum_pedersen g₁ g₂ h₁ h₂)) = Vector.t F 1 ∧
     pk_ann (interpC (chaum_pedersen g₁ g₂ h₁ h₂)) = Vector.t G 2 ∧
-    pk_chal (interpC (chaum_pedersen g₁ g₂ h₁ h₂)) = F ∧
     pk_resp (interpC (chaum_pedersen g₁ g₂ h₁ h₂)) = Vector.t F 1 ∧
     pk_rand (interpC (chaum_pedersen g₁ g₂ h₁ h₂)) = Vector.t F 1.
   Proof.
@@ -135,7 +133,6 @@ Section Examples.
       (Vector.t F 1 + Vector.t F 1)%type ∧
     pk_ann (interpC (schnorr_or g h₁ h₂)) =
       (Vector.t G 1 * Vector.t G 1)%type ∧
-    pk_chal (interpC (schnorr_or g h₁ h₂)) = F ∧
     pk_resp (interpC (schnorr_or g h₁ h₂)) =
       (Vector.t F 1 * Vector.t F 1 * F)%type ∧
     pk_rand (interpC (schnorr_or g h₁ h₂)) =

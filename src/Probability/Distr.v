@@ -1639,4 +1639,241 @@ Section DistrPerm.
     intros (a, p); reflexivity.
   Qed.
 
+  (* ---- Bind respects dist_equiv; independent draws commute ---- *)
+
+  Lemma mul_prob_one_r : ∀ (p : prob), mul_prob p Prob.one = p.
+  Proof.
+    intros (pn, pd); cbn.
+    f_equal; lia.
+  Qed.
+
+  Lemma mul_prob_swap :
+    ∀ (p q r : prob),
+    mul_prob p (mul_prob q r) = mul_prob q (mul_prob p r).
+  Proof.
+    intros (pn, pd) (qn, qd) (rn, rd); cbn.
+    f_equal; lia.
+  Qed.
+
+  (* With mul_prob_one_r, binding a deterministic continuation is a
+     map that leaves the probabilities alone. *)
+  Lemma bind_ret_map_id {A B : Type} :
+    ∀ (d : dist A) (f : A -> B),
+    Bind d (fun a => Ret (f a)) =
+    List.map (fun '(a, p) => (f a, p)) d.
+  Proof.
+    intros *.
+    rewrite bind_ret_map.
+    eapply List.map_ext.
+    intros (a, p).
+    rewrite mul_prob_one_r; reflexivity.
+  Qed.
+
+  Lemma bind_perm_l :
+    ∀ (A B : Type) (d d' : dist A) (f : A -> dist B),
+    Permutation d d' -> Permutation (Bind d f) (Bind d' f).
+  Proof.
+    intros * ha.
+    induction ha as [| (x, p) xs ys ha ihp
+      | (x, p) (y, q) xs | xs ys zs ha ihp hb ihq].
+    +
+      constructor.
+    +
+      cbn.
+      eapply Permutation_app_head; exact ihp.
+    +
+      cbn.
+      rewrite !List.app_assoc.
+      eapply Permutation_app_tail.
+      eapply Permutation_app_comm.
+    +
+      eapply Permutation_trans; [exact ihp | exact ihq].
+  Qed.
+
+  Lemma bind_perm_r :
+    ∀ (A B : Type) (d : dist A) (f g : A -> dist B),
+    (∀ a p, List.In (a, p) d -> Permutation (f a) (g a)) ->
+    Permutation (Bind d f) (Bind d g).
+  Proof.
+    induction d as [|(a, p) d ihd].
+    +
+      intros * ha; constructor.
+    +
+      intros * ha; cbn.
+      eapply Permutation_app.
+      eapply Permutation_map.
+      eapply (ha a p); left; reflexivity.
+      eapply ihd.
+      intros b q hb.
+      eapply (ha b q); right; exact hb.
+  Qed.
+
+  Lemma bind_nil_r {A B : Type} :
+    ∀ (d : dist A), Bind d (fun _ => @List.nil (B * prob)) = List.nil.
+  Proof.
+    induction d as [|(a, p) d ihd].
+    +
+      reflexivity.
+    +
+      cbn; exact ihd.
+  Qed.
+
+  Lemma bind_scale {A B : Type} :
+    ∀ (d : dist A) (k : A -> dist B) (p : prob),
+    Bind d (fun a =>
+      List.map (fun '(u, pt) => (u, mul_prob p pt)) (k a)) =
+    List.map (fun '(u, pt) => (u, mul_prob p pt)) (Bind d k).
+  Proof.
+    induction d as [|(a, q) d ihd].
+    +
+      intros *; reflexivity.
+    +
+      intros *; cbn.
+      rewrite ihd, List.map_app, !List.map_map.
+      f_equal.
+      eapply List.map_ext.
+      intros (u, pt).
+      rewrite mul_prob_swap; reflexivity.
+  Qed.
+
+  Lemma bind_app_fun {A B : Type} :
+    ∀ (d : dist A) (g h : A -> dist B),
+    Permutation (Bind d (fun a => g a ++ h a)) (Bind d g ++ Bind d h).
+  Proof.
+    induction d as [|(a, p) d ihd].
+    +
+      intros *; constructor.
+    +
+      intros *; cbn.
+      rewrite List.map_app.
+      eapply Permutation_trans.
+      eapply Permutation_app_head; eapply ihd.
+      rewrite <-!List.app_assoc.
+      eapply Permutation_app_head.
+      rewrite !List.app_assoc.
+      eapply Permutation_app_tail.
+      eapply Permutation_app_comm.
+  Qed.
+
+  Lemma bind_comm :
+    ∀ (A B C : Type) (da : dist A) (db : dist B)
+      (f : A -> B -> dist C),
+    Permutation
+      (Bind da (fun a => Bind db (fun b => f a b)))
+      (Bind db (fun b => Bind da (fun a => f a b))).
+  Proof.
+    induction da as [|(a, p) da ihd].
+    +
+      intros *; cbn.
+      rewrite bind_nil_r; constructor.
+    +
+      intros *; cbn.
+      eapply Permutation_sym.
+      eapply Permutation_trans.
+      eapply bind_app_fun.
+      rewrite bind_scale.
+      eapply Permutation_app_head.
+      eapply Permutation_sym.
+      eapply ihd.
+  Qed.
+
+  (* An injective self-map of a duplicate-free full list permutes
+     its uniform distribution. *)
+  Lemma uniform_perm_bij {A : Type} :
+    ∀ (l : list A) (Hl : l <> List.nil) (σ τ : A -> A),
+    List.NoDup l -> (∀ x, List.In x l) -> (∀ x, τ (σ x) = x) ->
+    Permutation
+      (List.map (fun '(a, p) => (σ a, p))
+        (uniform_with_replacement l Hl))
+      (uniform_with_replacement l Hl).
+  Proof.
+    intros * ha hb hc.
+    unfold uniform_with_replacement.
+    rewrite List.map_map.
+    rewrite <-List.map_map with (f := σ)
+      (g := fun x => (x, mk_prob 1 (Pos.of_nat (List.length l)))).
+    eapply Permutation_map.
+    eapply NoDup_Permutation_bis.
+    +
+      eapply Injective_map_NoDup.
+      intros x y hd.
+      rewrite <-(hc x), <-(hc y), hd; reflexivity.
+      exact ha.
+    +
+      rewrite List.length_map; constructor.
+    +
+      intros x hd; eapply hb.
+  Qed.
+
+  (* ---- Continuations ---- *)
+
+  Lemma bind_ext {A B : Type} :
+    ∀ (d : dist A) (f g : A -> dist B),
+    (∀ a, f a = g a) -> Bind d f = Bind d g.
+  Proof.
+    induction d as [|(a, p) d ihd].
+    +
+      intros * ha; reflexivity.
+    +
+      intros * ha; cbn.
+      rewrite (ha a), (ihd f g ha); reflexivity.
+  Qed.
+
+  (* If two deterministic experiments have the same output
+     distribution, they still do after any common continuation. *)
+  Lemma bind_cont_perm {A A' B C : Type} :
+    ∀ (d : dist A) (d' : dist A') (f : A -> B) (f' : A' -> B)
+      (k : B -> dist C),
+    Permutation (Bind d (fun a => Ret (f a)))
+      (Bind d' (fun a => Ret (f' a))) ->
+    Permutation (Bind d (fun a => k (f a)))
+      (Bind d' (fun a => k (f' a))).
+  Proof.
+    intros * ha.
+    assert (hb : ∀ (X : Type) (e : dist X) (h : X -> B),
+      Bind e (fun a => k (h a)) =
+      Bind (Bind e (fun a => Ret (h a))) k).
+    {
+      intros *.
+      rewrite bind_assoc.
+      eapply bind_ext.
+      intro a.
+      rewrite bind_ret_left; reflexivity.
+    }
+    rewrite (hb A d f), (hb A' d' f').
+    eapply bind_perm_l; exact ha.
+  Qed.
+
+  (* Continuing after a product draw. *)
+  Lemma bind_prod {A B C : Type} :
+    ∀ (da : dist A) (db : dist B) (k : A * B -> dist C),
+    Bind (Bind da (fun a => Bind db (fun b => Ret (a, b)))) k =
+    Bind da (fun a => Bind db (fun b => k (a, b))).
+  Proof.
+    intros *.
+    rewrite bind_assoc.
+    eapply bind_ext; intro a.
+    rewrite bind_assoc.
+    eapply bind_ext; intro b.
+    rewrite bind_ret_left; reflexivity.
+  Qed.
+
+  Lemma bind_prod3 {A B C D : Type} :
+    ∀ (da : dist A) (db : dist B) (dc : dist C)
+      (k : A * B * C -> dist D),
+    Bind (Bind da (fun a => Bind db (fun b => Bind dc (fun c =>
+      Ret (a, b, c))))) k =
+    Bind da (fun a => Bind db (fun b => Bind dc (fun c =>
+      k (a, b, c)))).
+  Proof.
+    intros *.
+    rewrite bind_assoc.
+    eapply bind_ext; intro a.
+    rewrite bind_assoc.
+    eapply bind_ext; intro b.
+    rewrite bind_assoc.
+    eapply bind_ext; intro c.
+    rewrite bind_ret_left; reflexivity.
+  Qed.
+
 End DistrPerm.
