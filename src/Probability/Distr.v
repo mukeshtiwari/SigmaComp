@@ -2,7 +2,7 @@ From Stdlib Require Import
   Utf8 PeanoNat FunctionalExtensionality
   BinNatDef List Pnat BinPos Lia 
   Morphisms SetoidClass Permutation 
-  Relation_Definitions.
+  Relation_Definitions FinFun.
 From Utility Require Import Util. 
 From Probability Require Import Prob.
 From ExtLib.Structures Require Import 
@@ -1364,3 +1364,279 @@ Section Example.
     *)
 
 End Example.
+
+
+(* Permutations, supports and deterministic continuations: generic
+   lemmas used by Compiler/TranscriptZK.v and Typed/CompTyped.v. *)
+Section DistrPerm.
+
+  (* Binding a deterministic continuation is a map. *)
+  Lemma bind_ret_map {A B : Type} :
+    ∀ (d : dist A) (f : A -> B),
+    Bind d (fun a => Ret (f a)) =
+    List.map (fun '(a, p) => (f a, mul_prob p Prob.one)) d.
+  Proof.
+    induction d as [|(a, p) d ihd].
+    +
+      intros *; reflexivity.
+    +
+      intros *; cbn.
+      rewrite ihd; reflexivity.
+  Qed.
+
+  (* T0.5: if σ permutes the distribution d, then post-composing
+     with σ does not change the output distribution. *)
+  Lemma bind_ret_perm :
+    ∀ (A B : Type) (d : dist A) (σ : A -> A) (f g : A -> B),
+    Permutation (List.map (fun '(a, p) => (σ a, p)) d) d ->
+    (∀ a, f a = g (σ a)) ->
+    Permutation (Bind d (fun a => Ret (f a)))
+      (Bind d (fun a => Ret (g a))).
+  Proof.
+    intros * ha hb.
+    rewrite !bind_ret_map.
+    eapply Permutation_trans.
+    2: {
+      eapply Permutation_map with
+        (f := fun '(a, p) => (g a, mul_prob p Prob.one)).
+      exact ha.
+    }
+    rewrite List.map_map.
+    eapply Permutation_refl'.
+    eapply List.map_ext.
+    intros (a, p).
+    rewrite hb; reflexivity.
+  Qed.
+
+  (* The support (first components) of a Bind. *)
+  Lemma bind_fst {A B : Type} :
+    ∀ (d : dist A) (f : A -> dist B),
+    List.map fst (Bind d f) =
+    List.flat_map (fun a => List.map fst (f a)) (List.map fst d).
+  Proof.
+    induction d as [|(a, p) d ihd].
+    +
+      intros *; reflexivity.
+    +
+      intros *; cbn.
+      rewrite List.map_app, List.map_map, ihd.
+      f_equal.
+      eapply List.map_ext.
+      intros (b, q); reflexivity.
+  Qed.
+
+  Lemma bind_ret_fst {A B : Type} :
+    ∀ (d : dist A) (f : A -> B),
+    List.map fst (Bind d (fun a => Ret (f a))) =
+    List.map f (List.map fst d).
+  Proof.
+    intros *.
+    rewrite bind_ret_map, !List.map_map.
+    eapply List.map_ext.
+    intros (a, p); reflexivity.
+  Qed.
+
+  (* Support of a product draw. *)
+  Lemma bind_bind_ret_fst {A B C : Type} :
+    ∀ (da : dist A) (db : dist B) (g : A -> B -> C),
+    List.map fst (Bind da (fun a => Bind db (fun b => Ret (g a b)))) =
+    List.flat_map (fun a => List.map (g a) (List.map fst db))
+      (List.map fst da).
+  Proof.
+    intros *.
+    rewrite bind_fst.
+    eapply List.flat_map_ext.
+    intro a.
+    eapply bind_ret_fst.
+  Qed.
+
+  Lemma uniform_fst {A : Type} :
+    ∀ (l : list A) (Hl : l <> List.nil),
+    List.map fst (uniform_with_replacement l Hl) = l.
+  Proof.
+    intros *.
+    unfold uniform_with_replacement.
+    rewrite List.map_map; cbn.
+    eapply List.map_id.
+  Qed.
+
+  Lemma nodup_flat_map {A B : Type} (g : A -> list B) :
+    ∀ (l : list A),
+    List.NoDup l ->
+    (∀ a, List.In a l -> List.NoDup (g a)) ->
+    (∀ a a' b, List.In a l -> List.In a' l ->
+      List.In b (g a) -> List.In b (g a') -> a = a') ->
+    List.NoDup (List.flat_map g l).
+  Proof.
+    induction l as [|x l ihl].
+    +
+      intros * ha hb hc; cbn.
+      constructor.
+    +
+      intros * ha hb hc; cbn.
+      inversion ha as [|y l' hd he]; subst.
+      eapply List.NoDup_app.
+      ++
+        eapply hb; left; reflexivity.
+      ++
+        eapply ihl.
+        exact he.
+        intros a hf. eapply hb; right; exact hf.
+        intros a a' b hf hg hh hi.
+        eapply (hc a a' b); try assumption.
+        right; exact hf.
+        right; exact hg.
+      ++
+        intros b hf hg.
+        eapply List.in_flat_map in hg.
+        destruct hg as (a & hg & hh).
+        eapply hd.
+        rewrite (hc x a b); try assumption.
+        left; reflexivity.
+        right; exact hg.
+  Qed.
+
+  Lemma nodup_prod {A B C : Type} (g : A -> B -> C) :
+    ∀ (la : list A) (lb : list B),
+    List.NoDup la -> List.NoDup lb ->
+    (∀ a b a' b', g a b = g a' b' -> a = a' ∧ b = b') ->
+    List.NoDup (List.flat_map (fun a => List.map (g a) lb) la).
+  Proof.
+    intros * ha hb hc.
+    eapply nodup_flat_map.
+    +
+      exact ha.
+    +
+      intros a hd.
+      eapply Injective_map_NoDup.
+      intros b b' he.
+      eapply (hc a b a b'); exact he.
+      exact hb.
+    +
+      intros a a' c hd he hf hg.
+      eapply List.in_map_iff in hf, hg.
+      destruct hf as (b & hf & hh).
+      destruct hg as (b' & hg & hi).
+      eapply (hc a b a' b').
+      rewrite hf, hg; reflexivity.
+  Qed.
+
+  Lemma in_prod {A B C : Type} (g : A -> B -> C) :
+    ∀ (la : list A) (lb : list B) (a : A) (b : B),
+    List.In a la -> List.In b lb ->
+    List.In (g a b) (List.flat_map (fun a => List.map (g a) lb) la).
+  Proof.
+    intros * ha hb.
+    eapply List.in_flat_map.
+    exists a; split.
+    exact ha.
+    eapply List.in_map; exact hb.
+  Qed.
+
+  (* n independent draws from a full, duplicate-free list enumerate
+     the vectors of length n exactly once. *)
+  Lemma repeat_vector_fst_full {A : Type} :
+    ∀ (n : nat) (d : dist A),
+    (∀ x : A, List.In x (List.map fst d)) ->
+    ∀ v : Vector.t A n,
+    List.In v (List.map fst (repeat_dist_ntimes_vector d n)).
+  Proof.
+    induction n as [|n ihn].
+    +
+      intros * ha v.
+      rewrite (vector_inv_0 v).
+      left; reflexivity.
+    +
+      intros * ha v.
+      destruct (vector_inv_S v) as (vh & vt & hb).
+      subst; cbn.
+      rewrite bind_bind_ret_fst.
+      eapply in_prod with (g := fun u w => Vector.cons _ u _ w).
+      eapply ha.
+      eapply ihn; exact ha.
+  Qed.
+
+  Lemma repeat_vector_fst_nodup {A : Type} :
+    ∀ (n : nat) (d : dist A),
+    List.NoDup (List.map fst d) ->
+    List.NoDup (List.map fst (repeat_dist_ntimes_vector d n)).
+  Proof.
+    induction n as [|n ihn].
+    +
+      intros * ha; cbn.
+      constructor.
+      intro hb; inversion hb.
+      constructor.
+    +
+      intros * ha; cbn.
+      rewrite bind_bind_ret_fst.
+      eapply nodup_prod with (g := fun u w => Vector.cons _ u _ w).
+      exact ha.
+      eapply ihn; exact ha.
+      intros a b a' b' hb.
+      eapply Vector.cons_inj in hb.
+      exact hb.
+  Qed.
+
+  (* Summing probabilities does not depend on the order of the
+     summands: add_prob is commutative and associative on the nose
+     (no normalisation of fractions is involved). *)
+  Lemma add_prob_swap :
+    ∀ (a p q : prob),
+    add_prob (add_prob a p) q = add_prob (add_prob a q) p.
+  Proof.
+    intros (an, ad) (pn, pd) (qn, qd); cbn.
+    f_equal; nia.
+  Qed.
+
+  (* The probability of an event is invariant under dist_equiv. *)
+  Lemma prob_of_an_event_perm {A : Type} :
+    ∀ (e : @event A) (xs ys : dist A),
+    Permutation xs ys ->
+    prob_of_an_event e xs = prob_of_an_event e ys.
+  Proof.
+    intros e xs ys ha.
+    unfold prob_of_an_event, list_of_events.
+    induction ha as [| (x, p) xs ys ha ihp
+      | (x, p) (y, q) xs | xs ys zs ha ihp hb ihq].
+    +
+      reflexivity.
+    +
+      cbn.
+      destruct (e x); cbn.
+      rewrite ihp; reflexivity.
+      exact ihp.
+    +
+      cbn.
+      destruct (e x); destruct (e y); cbn; try reflexivity.
+      eapply add_prob_swap.
+    +
+      rewrite ihp; exact ihq.
+  Qed.
+
+  (* Post-processing a deterministic continuation. *)
+
+  Lemma bind_ret_ext {A B : Type} :
+    ∀ (d : dist A) (f g : A -> B),
+    (∀ a, f a = g a) ->
+    Bind d (fun a => Ret (f a)) = Bind d (fun a => Ret (g a)).
+  Proof.
+    intros * ha.
+    rewrite !bind_ret_map.
+    eapply List.map_ext.
+    intros (a, p).
+    rewrite ha; reflexivity.
+  Qed.
+
+  Lemma bind_ret_post {A B C : Type} :
+    ∀ (d : dist A) (f : A -> B) (h : B -> C),
+    Bind d (fun a => Ret (h (f a))) =
+    List.map (fun '(b, p) => (h b, p)) (Bind d (fun a => Ret (f a))).
+  Proof.
+    intros *.
+    rewrite !bind_ret_map, List.map_map.
+    eapply List.map_ext.
+    intros (a, p); reflexivity.
+  Qed.
+
+End DistrPerm.

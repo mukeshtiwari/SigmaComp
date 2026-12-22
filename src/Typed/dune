@@ -1,0 +1,6 @@
+(include_subdirs qualified)
+(rocq.theory
+ (name Typed)
+ (synopsis "Session-typed view of the compiled protocols")
+ (modules (:standard))
+ (theories Stdlib Algebra Utility Probability Crypto Compiler GeneralisedSigma))

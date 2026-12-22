@@ -4,6 +4,7 @@
 -R _build/default/src/Crypto Crypto
 -R _build/default/src/Compiler Compiler
 -R _build/default/src/GeneralisedSigma GeneralisedSigma
+-R _build/default/src/Typed Typed
 -R _build/default/src/Examples Examples
 -R _build/default/src/Extraction Extraction
 
@@ -27,10 +28,12 @@ _build/default/src/Probability/Distr.v
 _build/default/src/Crypto/Sigma.v
 _build/default/src/Compiler/LinearRelation.v
 _build/default/src/Compiler/Composition.v
+_build/default/src/Compiler/TranscriptZK.v
 _build/default/src/Compiler/Lagrange.v
 _build/default/src/Compiler/VarType.v
 _build/default/src/Compiler/Dsl.v
 _build/default/src/Compiler/DslFresh.v
+_build/default/src/Compiler/DslTranscriptZK.v
 _build/default/src/Compiler/Nizk.v
 _build/default/src/Compiler/Threshold.v
 _build/default/src/Compiler/ThresholdBridge.v
@@ -69,6 +72,10 @@ _build/default/src/GeneralisedSigma/RandomisedExtractor.v
 _build/default/src/GeneralisedSigma/ExtractorRounds.v
 _build/default/src/GeneralisedSigma/ExtractorCost.v
 _build/default/src/GeneralisedSigma/MultiFiatShamir.v
+_build/default/src/Typed/Session.v
+_build/default/src/Typed/Package.v
+_build/default/src/Typed/CompTyped.v
+_build/default/src/Typed/Examples.v
 _build/default/src/Examples/Prime.v
 _build/default/src/Examples/primeP.v
 _build/default/src/Examples/primeQ.v
