@@ -1,4 +1,4 @@
-From Stdlib Require Import Utf8 List Lia Arith.
+From Stdlib Require Import Utf8 List Lia Arith FinFun.
 From Algebra Require Import Hierarchy.
 From Compiler Require Import
   LinearRelation Composition Dsl Lagrange Threshold.
@@ -191,7 +191,7 @@ Proof.
         eapply List.in_map_iff in hf.
         destruct hf as (y & hy & _); discriminate hy.
       +++
-        eapply FinFun.Injective_map_NoDup; [| exact hnd].
+        eapply Injective_map_NoDup; [| exact hnd].
         intros u v huv; injection huv; auto.
     ++
       cbn; rewrite List.length_map, hlen; reflexivity.
@@ -209,7 +209,7 @@ Proof.
     exists (List.map S idxs).
     split; [| split; [| split]].
     ++
-      eapply FinFun.Injective_map_NoDup; [| exact hnd].
+      eapply Injective_map_NoDup; [| exact hnd].
       intros u v huv; injection huv; auto.
     ++
       rewrite List.length_map, hlen; reflexivity.
