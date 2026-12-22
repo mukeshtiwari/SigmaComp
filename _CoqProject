@@ -80,6 +80,7 @@ _build/default/src/Typed/RuleOr.v
 _build/default/src/Typed/CompRules.v
 _build/default/src/Typed/RuleSeq.v
 _build/default/src/Typed/RuleThresh.v
+_build/default/src/Typed/PkgThresh.v
 _build/default/src/Typed/Examples.v
 _build/default/src/Examples/Prime.v
 _build/default/src/Examples/primeP.v

@@ -41,13 +41,13 @@ Import ListNotations.
     package provers on the honest branches and package simulators on
     the others, is accepted.
 
-  NOT proved (T2.10): zero-knowledge of the threshold protocol, and
-  therefore no pkg_thresh : sigma_pkg F.  Threshold.v has no
-  distribution over the prover's choices (which branches are
-  simulated, at which challenges) and no simulator; SHVZK needs both,
-  plus a bijection between "choose the n - thr simulated challenges"
-  and "choose a polynomial of degree ≤ n - thr through (0, c)" from
-  Lagrange.v.  See HANDOFF.md.
+  Not proved here: zero-knowledge.  Threshold.v has no simulator and
+  no distribution over the prover's choices, and its honest prover
+  sends the interpolation base of the *simulated* children, which
+  reveals which children were proved.  The zero-knowledge threshold
+  package, with a canonical wire format, is PkgThresh.pkg_thresh; it
+  reuses Threshold.threshold_extraction for soundness but not
+  thresh_verify.
 *)
 Section RuleThresh.
 
