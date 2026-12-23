@@ -88,18 +88,18 @@ Arguments pk_shvzk {C} _ _ _ _.
 
 (* The protocol shape of a package: announcement, coin, response,
    verdict. *)
-Definition pkg_proto {C : Type} (P : sigma_pkg C) :
+Definition pkg_proto {C : Type} (lc : list C) (P : sigma_pkg C) :
   proto [P2V; V2P; P2V] :=
   Send (pk_ann P) (fun a =>
-  Coin C (fun c =>
+  Coin C lc (fun c =>
   Send (pk_resp P) (fun z =>
   Done (pk_verify P a c z)))).
 
 (* T1.1 *)
 Lemma accept_pkg_proto :
-  ∀ (C : Type) (P : sigma_pkg C) (a : pk_ann P) (c : C)
+  ∀ (C : Type) (lc : list C) (P : sigma_pkg C) (a : pk_ann P) (c : C)
     (z : pk_resp P),
-  accept (pkg_proto P) (existT _ a (existT _ c (existT _ z tt))) =
+  accept (pkg_proto lc P) (existT _ a (existT _ c (existT _ z tt))) =
   pk_verify P a c z.
 Proof.
   intros *; reflexivity.

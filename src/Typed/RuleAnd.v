@@ -152,12 +152,12 @@ Section RuleAnd.
 
   (* T2.2 *)
   Lemma accept_pkg_and :
-    ∀ (aP : pk_ann P) (aQ : pk_ann Q) (c : C)
+    ∀ (lc : list C) (aP : pk_ann P) (aQ : pk_ann Q) (c : C)
       (zP : pk_resp P) (zQ : pk_resp Q),
-    accept (pkg_proto pkg_and)
+    accept (pkg_proto lc pkg_and)
       (existT _ (aP, aQ) (existT _ c (existT _ (zP, zQ) tt))) =
-    accept (pkg_proto P) (existT _ aP (existT _ c (existT _ zP tt))) &&
-    accept (pkg_proto Q) (existT _ aQ (existT _ c (existT _ zQ tt))).
+    accept (pkg_proto lc P) (existT _ aP (existT _ c (existT _ zP tt))) &&
+    accept (pkg_proto lc Q) (existT _ aQ (existT _ c (existT _ zQ tt))).
   Proof.
     intros *; reflexivity.
   Qed.

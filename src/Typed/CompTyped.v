@@ -305,7 +305,7 @@ Section CompTyped.
       ∀ (lf : list F) (Hlfn : lf <> List.nil)
         (Hnd : List.NoDup lf) (Hall : ∀ x : F, List.In x lf)
         (r : @comp_rel G) (c : F) (t : comp_transcriptC r),
-      accept (pkg_proto (interp lf Hlfn Hnd Hall r))
+      accept (pkg_proto lf (interp lf Hlfn Hnd Hall r))
         (existT _ (transcript_annC r t)
           (existT _ c (existT _ (compact_projC r t) tt))) =
       comp_verifyC r c t.

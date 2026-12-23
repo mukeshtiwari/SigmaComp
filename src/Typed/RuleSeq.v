@@ -31,10 +31,10 @@ Import ListNotations.
     first run's randomness, and is only required to be valid for the
     honestly generated first transcripts.
 
-  Not proved, deliberately: soundness of the six-move protocol.  It
-  is a (2,2)-tree statement whose later message types depend on
-  earlier messages; GeneralisedSigma/Rounds.transcript is not
-  dependent, so it belongs to step 3.  seq_shvzk is a statement about
+  Not proved here: soundness of the six-move protocol.  It is a
+  (2,2)-tree statement whose later message types depend on earlier
+  messages; it is RuleRewind.seq_proto_sound, over the dependent
+  trees of Tree.v.  seq_shvzk is a statement about
   distributions and does not build a sigma_pkg (a package has three
   moves).
 *)
@@ -42,14 +42,16 @@ Section RuleSeq.
 
   Context {C D : Type} (P : sigma_pkg C).
   Context (Q : pk_ann P * C * pk_resp P -> sigma_pkg D).
+  (* the two coins' sample spaces *)
+  Context (lc : list C) (ld : list D).
 
   (* P's three moves, then the three moves of Q at P's transcript. *)
   Definition seq_proto : proto [P2V; V2P; P2V; P2V; V2P; P2V] :=
     Send (pk_ann P) (fun a =>
-    Coin C (fun c =>
+    Coin C lc (fun c =>
     Send (pk_resp P) (fun z =>
     Send (pk_ann (Q (a, c, z))) (fun a' =>
-    Coin D (fun d =>
+    Coin D ld (fun d =>
     Send (pk_resp (Q (a, c, z))) (fun z' =>
     Done (pk_verify P a c z && pk_verify (Q (a, c, z)) a' d z'))))))).
 
