@@ -84,6 +84,9 @@ _build/default/src/Typed/PkgThresh.v
 _build/default/src/Typed/Tree.v
 _build/default/src/Typed/RuleRewind.v
 _build/default/src/Typed/Knowledge.v
+_build/default/src/Typed/Linear.v
+_build/default/src/Typed/RuleLinear.v
+_build/default/src/Typed/DslTyped.v
 _build/default/src/Typed/Examples.v
 _build/default/src/Examples/Prime.v
 _build/default/src/Examples/primeP.v
@@ -100,6 +103,7 @@ _build/default/src/Examples/CubicExample.v
 _build/default/src/Examples/CompilerHelios.v
 _build/default/src/Examples/CompilerFeatures.v
 _build/default/src/Examples/CheckerNecessity.v
+_build/default/src/Examples/LinearNecessity.v
 _build/default/src/Examples/ConcreteBounds.v
 _build/default/src/Examples/RealWorld.v
 _build/default/src/Examples/CompressedIns.v
