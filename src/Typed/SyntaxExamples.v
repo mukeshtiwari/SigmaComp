@@ -1,4 +1,4 @@
-From Stdlib Require Import Utf8 List Bool String Lia.
+From Stdlib Require Import Utf8 List Bool String Lia Arith.
 From Stdlib Require Vector.
 From Algebra Require Import
   Hierarchy Group Monoid
@@ -31,6 +31,14 @@ Import ListNotations.
     which includes x1 = x2 — up to A = B ^ d.
   - share_example_term: PSig share_example is a term of the
     calculus, and Calculus.adequacy applies to it.
+
+  A threshold term:
+
+      thr_example := EThr 2 [H1 = G^x1; H2 = G^x2; H3 = G^x3]
+
+  - thr_example_sty: well typed over [x1; x2; x3] when the field
+    has at least three nonzero elements (3 <= tcap lf).
+  - thr_example_adequate: Calculus.adequacy at PSig thr_example.
 
   Nothing else: no concrete group, no numbers.
 *)
@@ -67,7 +75,7 @@ Section SyntaxExamples.
     (@simple_eq F one P [mkterm (PConst one) v "G"]).
   #[local] Notation com v r := (@commit_eq F one "K" "A" "B" v r).
   #[local] Notation styS :=
-    (@sty F add mul opp G gid gop gpow 4 privsS genv penv).
+    (@sty F zero add mul opp Fdec G gid gop gpow lf 4 privsS genv penv).
   #[local] Notation opensS :=
     (@opens F add mul opp G gid gop gpow genv penv).
 
@@ -127,7 +135,44 @@ Section SyntaxExamples.
 
   Definition share_example_adequate :=
     adequacy (Fdec := Fdec) (Gdec := Gdec) (Hvec := Hvec)
-      lf Hlfn Hnd Hall privsS genv penv eq_refl _ _ _ _
+      lf Hlfn Hnd Hall privsS genv penv eq_refl _ _ _ _ _
       share_example_term.
+
+  (* ---------------- two of three ---------------- *)
+
+  Definition privsT : Vector.t string 3 :=
+    Vector.cons _ "x1" _ (Vector.cons _ "x2" _
+      (Vector.cons _ "x3" _ (Vector.nil _))).
+
+  #[local] Notation styT :=
+    (@sty F zero add mul opp Fdec G gid gop gpow lf 3 privsT genv penv).
+
+  Definition thr_example : @sexp F :=
+    EThr 2
+      (ECons (ELeaf [log "H1" "x1"])
+      (ECons (ELeaf [log "H2" "x2"])
+      (ECons (ELeaf [log "H3" "x3"]) ENil))).
+
+  Theorem thr_example_sty :
+    3 <= tcap (zero := zero) (Fdec := Fdec) lf ->
+    styT (["x1"] ++ ["x2"] ++ ["x3"] ++ []) thr_example.
+  Proof.
+    intros ha.
+    eapply sty_thr; [| cbn; lia | exact ha].
+    eapply stys_cons; [| | reflexivity].
+    eapply sty_leaf; [reflexivity | intros y hy; exact hy].
+    eapply stys_cons; [| | reflexivity].
+    eapply sty_leaf; [reflexivity | intros y hy; exact hy].
+    eapply stys_cons; [| | reflexivity].
+    eapply sty_leaf; [reflexivity | intros y hy; exact hy].
+    eapply stys_nil.
+  Qed.
+
+  Definition thr_example_adequate
+    (ha : 3 <= tcap (zero := zero) (Fdec := Fdec) lf) :=
+    adequacy (Fdec := Fdec) (Gdec := Gdec) (Hvec := Hvec)
+      lf Hlfn Hnd Hall privsT genv penv eq_refl _ _ _ _ _
+      (pty_sig (Fdec := Fdec) (Gdec := Gdec) (Hvec := Hvec)
+        lf Hlfn Hnd Hall privsT genv penv _ _ (thr_example_sty ha)).
 
 End SyntaxExamples.

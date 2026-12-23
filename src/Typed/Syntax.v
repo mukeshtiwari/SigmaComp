@@ -1,4 +1,4 @@
-From Stdlib Require Import Utf8 List Bool String Lia.
+From Stdlib Require Import Utf8 List Bool String Lia Arith.
 From Stdlib Require Vector.
 From Algebra Require Import
   Hierarchy Group Monoid
@@ -12,7 +12,7 @@ From Compiler Require Import
   LinearRelation Composition Dsl.
 From Typed Require Import
   Session Package CompTyped RuleAnd RuleOr CompRules Knowledge
-  Linear RuleLinear DslTyped.
+  Linear RuleLinear DslTyped PkgThresh RuleLinearThresh.
 
 Import ListNotations.
 
@@ -24,6 +24,7 @@ Import ListNotations.
           | EOr e e              ⊕, shares the context
           | EShare … e e         ⊗ with one variable shared, licensed
                                  by a commitment both sides open
+          | EThr t [e; …; e]     at least t of the listed expressions
 
   An expression has
       sden e : env -> Prop       the statement it proves
@@ -47,6 +48,12 @@ Import ListNotations.
     realises_contract, realises_weaken of RuleLinear.v.
   - sty_complete, spkg_shvzk, sty_knowledge_error (T6.2): what
     adequacy gives on the judgement.
+  - sty_thr (T6.13): the threshold node.  Its children split the
+    context, like ⊗; its package is PkgThresh.pkg_thresh at the
+    interpolation nodes tnode 0, tnode 1, … (the nonzero field
+    elements in the order of lf); its rule is
+    RuleLinearThresh.realises_thresh.  A typed node has at most
+    tcap = q − 1 children.
   - opens_leaf, opens_and_l, opens_and_r, opens_or (T6.3): syntactic
     ways to discharge the side condition of sty_share.
   - of_stmt, of_stmt_den, of_stmt_sty, sty_of_stmt (T6.4): the
@@ -59,8 +66,10 @@ Import ListNotations.
 
   Not proved: that spkg (of_stmt s) agrees componentwise with
   interp (compile s) — both realise the same statement, which is
-  what sty_adequate and DslTyped.wt_realises say.  No threshold
-  node.  `opens' is a semantic side condition, not a decidable one.
+  what sty_adequate and DslTyped.wt_realises say; the agreement is
+  Agree.v.  `opens' is a semantic side condition, not a decidable
+  one.  echeck records no constraint for a threshold node (of_stmt
+  never produces one).
 *)
 Section Syntax.
 
@@ -106,19 +115,67 @@ Section Syntax.
   #[local] Notation ComC An Bn v r :=
     (gop (gpow (genv An) v) (gpow (genv Bn) r)).
 
+  (* interpolation nodes for threshold: the nonzero field elements *)
+  Definition tnodes : list F :=
+    filter (fun y => if Fdec y zero then false else true) lf.
+  Definition tcap : nat := List.length tnodes.
+  Definition tnode (i : nat) : F := nth i tnodes one.
+
+  Lemma tnode_inj :
+    ∀ k i j : nat, i < Nat.min k tcap -> j < Nat.min k tcap ->
+    tnode i = tnode j -> i = j.
+  Proof.
+    intros k i j ha hb hc.
+    eapply (proj1 (NoDup_nth tnodes one));
+    [eapply NoDup_filter; exact Hnd | unfold tcap in ha; lia |
+     unfold tcap in hb; lia | exact hc].
+  Qed.
+
+  Lemma tnode_nz :
+    ∀ k i : nat, i < Nat.min k tcap -> tnode i <> zero.
+  Proof.
+    intros k i ha.
+    assert (hb : In (tnode i) tnodes).
+    eapply nth_In; unfold tcap in ha; lia.
+    eapply filter_In in hb; destruct hb as (_ & hb).
+    destruct (Fdec (tnode i) zero); [discriminate | assumption].
+  Qed.
+
   Inductive sexp : Type :=
   | ELeaf (eqs : list equation)
   | EAnd (a b : sexp)
   | EOr (a b : sexp)
-  | EShare (An Bn Cn x₁ r₁ x₂ r₂ : string) (a b : sexp).
+  | EShare (An Bn Cn x₁ r₁ x₂ r₂ : string) (a b : sexp)
+  | EThr (thr : nat) (es : sexps)
+  with sexps : Type :=
+  | ENil
+  | ECons (e : sexp) (es : sexps).
+
+  Fixpoint elen (es : sexps) : nat :=
+    match es with
+    | ENil => 0
+    | ECons _ es' => S (elen es')
+    end.
 
   (* the statement *)
-  Fixpoint sden (e : sexp) (w : env) : Prop :=
+  Fixpoint sden (e : sexp) (w : env) {struct e} : Prop :=
     match e with
     | ELeaf eqs => denoteC w (SLeaf eqs)
     | EAnd a b => sden a w ∧ sden b w
     | EOr a b => sden a w ∨ sden b w
     | EShare _ _ _ x₁ _ x₂ _ a b => sden a w ∧ sden b w ∧ w x₁ = w x₂
+    | EThr thr es =>
+        ∃ m : nat -> bool, thr <= cnt m (elen es) ∧
+          ∀ i, i < elen es -> m i = true -> sdens es i w
+    end
+  with sdens (es : sexps) (i : nat) (w : env) {struct es} : Prop :=
+    match es with
+    | ENil => True
+    | ECons e es' =>
+        match i with
+        | 0 => sden e w
+        | S j => sdens es' j w
+        end
     end.
 
   (* the base pairs used by sharing *)
@@ -128,6 +185,12 @@ Section Syntax.
     | EAnd a b => sbrk a ++ sbrk b
     | EOr a b => sbrk a ++ sbrk b
     | EShare An Bn _ _ _ _ _ a b => (An, Bn) :: sbrk a ++ sbrk b
+    | EThr _ es => sbrks es
+    end
+  with sbrks (es : sexps) : list (string * string) :=
+    match es with
+    | ENil => []
+    | ECons e es' => sbrk e ++ sbrks es'
     end.
 
   Definition brk_holds (l : list (string * string)) : Prop :=
@@ -140,6 +203,22 @@ Section Syntax.
     | EAnd a b => pkg_and (spkg a) (spkg b)
     | EOr a b => @pkg_or F HCF lf Hlfn Hnd Hall (spkg a) (spkg b)
     | EShare _ _ _ _ _ _ _ a b => pkg_and (spkg a) (spkg b)
+    | EThr thr es =>
+        pkg_thresh (Fdec := Fdec) (spkgs es) tnode
+          (Nat.min (elen es) tcap)
+          (Nat.min thr (Nat.min (elen es) tcap))
+          (Nat.le_min_r thr (Nat.min (elen es) tcap))
+          (tnode_inj (elen es)) (tnode_nz (elen es))
+          lf Hlfn Hnd Hall
+    end
+  with spkgs (es : sexps) (i : nat) {struct es} : sigma_pkg F :=
+    match es with
+    | ENil => interpC (compileC (SLeaf []))
+    | ECons e es' =>
+        match i with
+        | 0 => spkg e
+        | S j => spkgs es' j
+        end
     end.
 
   Fixpoint evars (e : sexp) : list string :=
@@ -148,6 +227,12 @@ Section Syntax.
     | EAnd a b => evars a ++ evars b
     | EOr a b => evars a ++ evars b
     | EShare _ _ _ _ _ _ _ a b => evars a ++ evars b
+    | EThr _ es => evarss es
+    end
+  with evarss (es : sexps) : list string :=
+    match es with
+    | ENil => []
+    | ECons e es' => evars e ++ evarss es'
     end.
 
   (* e forces the point Cn to be a commitment to x with randomness r *)
@@ -170,7 +255,20 @@ Section Syntax.
       opens a Cn An Bn x₁ r₁ -> opens b Cn An Bn x₂ r₂ ->
       sty (Δ₁ ++ Δ₂) (EShare An Bn Cn x₁ r₁ x₂ r₂ a b)
   | sty_weak (Δ Δ' : list string) (e : sexp) :
-      sty Δ e -> incl Δ Δ' -> sty Δ' e.
+      sty Δ e -> incl Δ Δ' -> sty Δ' e
+  | sty_thr (Δ : list string) (thr : nat) (es : sexps) :
+      stys Δ es -> thr <= elen es -> elen es <= tcap ->
+      sty Δ (EThr thr es)
+  (* the children of a threshold node split the context *)
+  with stys : list string -> sexps -> Prop :=
+  | stys_nil : stys [] ENil
+  | stys_cons (Δ₁ Δ₂ : list string) (e : sexp) (es : sexps) :
+      sty Δ₁ e -> stys Δ₂ es -> disjointb Δ₁ Δ₂ = true ->
+      stys (Δ₁ ++ Δ₂) (ECons e es).
+
+  Scheme sty_mut := Minimality for sty Sort Prop
+  with stys_mut := Minimality for stys Sort Prop.
+  Combined Scheme sty_stys_ind from sty_mut, stys_mut.
 
   Lemma brk_holds_incl :
     ∀ l l' : list (string * string),
@@ -180,15 +278,29 @@ Section Syntax.
     exists ab; split; [eapply ha; exact hb | exact hc].
   Qed.
 
-  (* T6.1: adequacy for Σ-expressions. *)
-  Theorem sty_adequate :
-    ∀ (Δ : list string) (e : sexp),
-    sty Δ e -> realisesC Δ (spkg e) (sden e) (brk_holds (sbrk e)).
+  (* T6.1: adequacy for Σ-expressions, with the statement for the
+     children of a threshold node. *)
+  Lemma sty_adequate_mut :
+    (∀ (Δ : list string) (e : sexp),
+      sty Δ e -> realisesC Δ (spkg e) (sden e) (brk_holds (sbrk e))) ∧
+    (∀ (Δ : list string) (es : sexps),
+      stys Δ es ->
+      ∃ Δf : nat -> list string,
+        (∀ i, i < elen es ->
+          realisesC (Δf i) (spkgs es i) (sdens es i)
+            (brk_holds (sbrks es)) ∧ incl (Δf i) Δ) ∧
+        (∀ i j, i < elen es -> j < elen es -> i <> j ->
+          ∀ v, In v (Δf i) -> ¬ In v (Δf j))).
   Proof.
-    induction 1 as [Δ eqs ha hb | Δ₁ Δ₂ a b ha iha hb ihb hc |
-      Δ a b ha iha hb ihb |
-      Δ₁ Δ₂ An Bn Cn x₁ r₁ x₂ r₂ a b ha iha hb ihb hc hx₁ hx₂ hoa hob |
-      Δ Δ' e ha iha hb].
+    eapply sty_stys_ind.
+    1: intros Δ eqs ha hb.
+    2: intros Δ₁ Δ₂ a b ha iha hb ihb hc.
+    3: intros Δ a b ha iha hb ihb.
+    4: intros Δ₁ Δ₂ An Bn Cn x₁ r₁ x₂ r₂ a b ha iha hb ihb hc hx₁ hx₂
+         hoa hob.
+    5: intros Δ Δ' e ha iha hb.
+    6: intros Δ thr es ha (Δf & iha & hdis) hb hc.
+    8: intros Δ₁ Δ₂ e es ha iha hb (Δf & ihb & hdis) hc.
     +
       eapply realises_brk with (Brk := False); [| intros []].
       eapply (@wt_realises F zero one add mul sub div opp inv Fdec
@@ -243,6 +355,58 @@ Section Syntax.
         eapply disjointb_spec; exact hc.
     +
       eapply realises_weaken; eassumption.
+    +
+      cbn [spkg sden sbrk].
+      eapply realises_iff with
+        (S := thr_sat (Nat.min thr (Nat.min (elen es) tcap))
+                (Nat.min (elen es) tcap) (sdens es)).
+      {
+        intros w; unfold thr_sat.
+        rewrite (Nat.min_l (elen es) tcap hc), (Nat.min_l thr _ hb).
+        reflexivity.
+      }
+      eapply (realises_thresh String.string_dec) with (Δf := Δf).
+      ++
+        intros i hd; eapply iha; lia.
+      ++
+        intros i hd; eapply iha; lia.
+      ++
+        intros i j hd he; eapply hdis; lia.
+    +
+      exists (fun _ => []); split; [intros i hd; cbn in hd; lia |].
+      intros i j hd; cbn in hd; lia.
+    +
+      exists (fun i => match i with 0 => Δ₁ | S j => Δf j end); split.
+      ++
+        intros [|i] hd; cbn [spkgs sdens sbrks].
+        +++
+          split; [| eapply incl_appl, incl_refl].
+          eapply realises_brk; [exact iha |].
+          eapply brk_holds_incl, incl_appl, incl_refl.
+        +++
+          cbn in hd.
+          destruct (ihb i ltac:(lia)) as (he & hf).
+          split; [| eapply incl_appr; exact hf].
+          eapply realises_brk; [exact he |].
+          eapply brk_holds_incl, incl_appr, incl_refl.
+      ++
+        pose proof (proj1 (disjointb_spec Δ₁ Δ₂) hc) as hd.
+        intros [|i] [|j] he hf hg v hh hi; cbn in he, hf.
+        +++
+          congruence.
+        +++
+          eapply (hd v hh), (proj2 (ihb j ltac:(lia))); exact hi.
+        +++
+          eapply (hd v hi), (proj2 (ihb i ltac:(lia))); exact hh.
+        +++
+          eapply (hdis i j ltac:(lia) ltac:(lia) ltac:(lia) v hh hi).
+  Qed.
+
+  Theorem sty_adequate :
+    ∀ (Δ : list string) (e : sexp),
+    sty Δ e -> realisesC Δ (spkg e) (sden e) (brk_holds (sbrk e)).
+  Proof.
+    exact (proj1 sty_adequate_mut).
   Qed.
 
   (* ---------------- T6.2: consequences ---------------- *)
@@ -449,15 +613,23 @@ Section Syntax.
     | EOr a b => echeck a && echeck b
     | EShare _ _ _ _ _ _ _ a b =>
         disjointb (evars a) (evars b) && echeck a && echeck b
+    | EThr _ _ => true
     end.
 
-  Lemma sty_vars :
-    ∀ (Δ : list string) (e : sexp), sty Δ e -> incl (evars e) Δ.
+  Lemma sty_vars_mut :
+    (∀ (Δ : list string) (e : sexp), sty Δ e -> incl (evars e) Δ) ∧
+    (∀ (Δ : list string) (es : sexps),
+      stys Δ es -> incl (evarss es) Δ).
   Proof.
-    induction 1 as [Δ eqs ha hb | Δ₁ Δ₂ a b ha iha hb ihb hc |
-      Δ a b ha iha hb ihb |
-      Δ₁ Δ₂ An Bn Cn x₁ r₁ x₂ r₂ a b ha iha hb ihb hc hx₁ hx₂ hoa hob |
-      Δ Δ' e ha iha hb].
+    eapply sty_stys_ind.
+    1: intros Δ eqs ha hb.
+    2: intros Δ₁ Δ₂ a b ha iha hb ihb hc.
+    3: intros Δ a b ha iha hb ihb.
+    4: intros Δ₁ Δ₂ An Bn Cn x₁ r₁ x₂ r₂ a b ha iha hb ihb hc hx₁ hx₂
+         hoa hob.
+    5: intros Δ Δ' e ha iha hb.
+    6: intros Δ thr es ha iha hb hc.
+    8: intros Δ₁ Δ₂ e es ha iha hb ihb hc.
     +
       exact hb.
     +
@@ -470,6 +642,19 @@ Section Syntax.
       [eapply incl_appl; exact iha | eapply incl_appr; exact ihb].
     +
       eapply incl_tran; eassumption.
+    +
+      exact iha.
+    +
+      eapply incl_refl.
+    +
+      cbn; eapply incl_app;
+      [eapply incl_appl; exact iha | eapply incl_appr; exact ihb].
+  Qed.
+
+  Lemma sty_vars :
+    ∀ (Δ : list string) (e : sexp), sty Δ e -> incl (evars e) Δ.
+  Proof.
+    exact (proj1 sty_vars_mut).
   Qed.
 
   Lemma sty_echeck :
@@ -478,7 +663,8 @@ Section Syntax.
     induction 1 as [Δ eqs ha hb | Δ₁ Δ₂ a b ha iha hb ihb hc |
       Δ a b ha iha hb ihb |
       Δ₁ Δ₂ An Bn Cn x₁ r₁ x₂ r₂ a b ha iha hb ihb hc hx₁ hx₂ hoa hob |
-      Δ Δ' e ha iha hb].
+      Δ Δ' e ha iha hb | Δ thr es ha hb hc].
+    6: reflexivity.
     +
       reflexivity.
     +

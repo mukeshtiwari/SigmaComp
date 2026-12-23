@@ -91,8 +91,11 @@ _build/default/src/Typed/NeqTyped.v
 _build/default/src/Typed/FoldProto.v
 _build/default/src/Typed/PivotTyped.v
 _build/default/src/Typed/ZpEnum.v
+_build/default/src/Typed/RuleLinearThresh.v
 _build/default/src/Typed/Syntax.v
+_build/default/src/Typed/Agree.v
 _build/default/src/Typed/Calculus.v
+_build/default/src/Typed/PivotTerm.v
 _build/default/src/Typed/SyntaxExamples.v
 _build/default/src/Typed/Examples.v
 _build/default/src/Examples/Prime.v
