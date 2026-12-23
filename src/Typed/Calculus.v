@@ -24,6 +24,10 @@ Import ListNotations.
           | PSeq e (t => π)     run e; continue with a protocol that
                                 may depend on e's transcript t
           | PPrim M             a primitive multi-round protocol
+          | PFin A chk          a last message with a decidable check
+          | PCoin k (c => π)    a coin of arity k
+          | PRed k ρ (a c => π) a reduction stage: a message of the
+                                stage ρ, a coin of arity k, the rest
 
   The continuation is a Rocq function (higher-order syntax).  A
   primitive M : mpkg s ks is a multi-round package: a shape with
@@ -38,6 +42,11 @@ Import ListNotations.
       pty Δ π R        "Γ ; Δ ⊢ π :: [R ; ks]"
 
   where R is the proposition a rewinding extractor establishes.
+  The rules pty_coin and pty_red take, as a premise, the special
+  soundness of the stage as a reduction: k answers for the rest at
+  pairwise distinct coins give R.  pty_sub weakens R.  With them a
+  protocol whose rounds have different arities is typed round by
+  round (PivotDerived.v: the compressed pivot, 2 :: 2 :: 3 … 3).
 
   Proved (adequacy collects them):
   - pty_sound (T6.6): a derivable judgement's shape is sound at its
@@ -48,12 +57,18 @@ Import ListNotations.
     accepted on at most q^n − ∏(q − kᵢ + 1) of the q^n coin vectors,
     and an extractor's tree has ∏ kᵢ leaves.  kerr_two and
     Kprod_two give (q−1)^n and 2^n when every arity is 2.
-  - prot_shvzk (T6.8): for every term, typed or not, and every valid
-    witness, the honest transcript distribution equals the
-    simulated one, at any coin vector.  A later stage's witness
-    may depend on the earlier stage's randomness (and so on its
-    transcript), as in RuleSeq.seq_shvzk; it must be valid for
-    every randomness.
+  - zero-knowledge is a judgement of its own, zk π V: one
+    simulator, given the coins only, reproduces the honest
+    transcript distribution of every witness in V.  It is not a
+    consequence of typing: PFin and a fold round built with PRed are
+    proofs of knowledge and reveal their witness.  Its rules:
+    zk_sig, zk_seq, zk_prim, zk_coin, zk_sub, and the mask rule
+    zk_hide — a reduction stage is zero-knowledge, whatever follows,
+    when the value it hands on is distributed independently of the
+    witness and determines the message and the rest of the run.
+    prot_shvzk (T6.8, T7.10): a term built from PSig, PSeq and PPrim
+    only is zero-knowledge on every valid witness; a later stage's
+    witness may depend on the earlier stage's randomness.
   - preal_accepts (T6.9): every transcript in the support of the
     honest run is accepted — also as a run of the shape
     (preal_accepts_shape, via to_tr and accept_to_tr).
@@ -66,8 +81,13 @@ Import ListNotations.
   only up to peq, because shapes contain functions.
 
   Restrictions:
+  - adequacy has no zero-knowledge conjunct; see zk above.
+  - the premises of pty_coin, pty_red and pty_sub are proofs, not
+    syntactic checks.
+  - zk is Type-valued (it carries the simulator) and stated for
+    fixed coins: perfect, special, honest-verifier.
   - PPrim is a leaf: nothing is sequenced after a primitive.
-  - pty_seq asks, as a side condition, that the tail's arity list
+  - pty_seq, pty_coin and pty_red ask, as a side condition, that the tail's arity list
     has one positive entry per coin (warity); a continuation's
     domain may be empty, so this cannot be read off a tail.
   - completeness says nothing if a randomness distribution is
@@ -207,6 +227,17 @@ Qed.
 Definition warity (s : list dir) (ks : list nat) : Prop :=
   List.length ks = coins s ∧ Forall (fun k => 1 <= k) ks.
 
+(* the prover's side of one reduction stage: a message computed
+   from the witness and fresh randomness *)
+Record rstage : Type := {
+  rs_msg : Type;
+  rs_wit : Type;
+  rs_rand : Type;
+  rs_rdist : dist rs_rand;
+  rs_commit : rs_wit -> rs_rand -> rs_msg;
+  rs_rel : rs_wit -> Prop
+}.
+
 Section Calculus.
 
   Context
@@ -301,7 +332,16 @@ Section Calculus.
   | PSeq {s : list dir} {ks : list nat} (e : sexp)
       (k : tr3 e -> prot s ks) :
       prot (P2V :: V2P :: P2V :: s) (2 :: ks)
-  | PPrim {s : list dir} {ks : list nat} (M : mpkg s ks) : prot s ks.
+  | PPrim {s : list dir} {ks : list nat} (M : mpkg s ks) : prot s ks
+  (* a last message with a decidable check *)
+  | PFin (A : Type) (chk : A -> bool) : prot [P2V] []
+  (* a coin of arity k; the rest depends on it *)
+  | PCoin {s : list dir} {ks : list nat} (k : nat)
+      (κ : F -> prot s ks) : prot (V2P :: s) (k :: ks)
+  (* a reduction stage: a message, a coin of arity k, the rest *)
+  | PRed {s : list dir} {ks : list nat} (k : nat) (ρ : rstage)
+      (κ : rs_msg ρ -> F -> prot s ks) :
+      prot (P2V :: V2P :: s) (k :: ks).
 
   (* the shape S *)
   Fixpoint pshape {s : list dir} {ks : list nat} (π : prot s ks) :
@@ -314,6 +354,10 @@ Section Calculus.
         USend (pk_resp (spkgC e)) (fun z =>
         uguard (pk_verify (spkgC e) a c z) (pshape (k (a, c, z))))))
     | PPrim M => mp_shape M
+    | PFin A chk => USend A (fun z => UDone (chk z))
+    | PCoin _ κ => UCoin (fun c => pshape (κ c))
+    | PRed _ ρ κ =>
+        USend (rs_msg ρ) (fun a => UCoin (fun c => pshape (κ a c)))
     end.
 
   (* Γ ; Δ ⊢ π :: [R ; ks] *)
@@ -328,15 +372,39 @@ Section Calculus.
       pty _ _ (Δ₁ ++ Δ₂) (PSeq e k)
         (sat e ∧ ∃ t : tr3 e, ok3 e t = true ∧ R' t)
   | pty_prim (s : list dir) (ks : list nat) (Δ : list string)
-      (M : mpkg s ks) : pty s ks Δ (PPrim M) (mp_R M).
+      (M : mpkg s ks) : pty s ks Δ (PPrim M) (mp_R M)
+  | pty_fin (Δ : list string) (A : Type) (chk : A -> bool) :
+      pty _ _ Δ (PFin A chk) (∃ z : A, chk z = true)
+  (* k answers for the rest, at distinct coins, give R *)
+  | pty_coin (s : list dir) (ks : list nat) (Δ : list string)
+      (k : nat) (κ : F -> prot s ks) (R' : F -> Prop) (R : Prop) :
+      1 <= k -> warity s ks ->
+      (∀ c, pty s ks Δ (κ c) (R' c)) ->
+      (∀ cs : list F, NoDup cs -> List.length cs = k ->
+        (∀ c, In c cs -> R' c) -> R) ->
+      pty _ _ Δ (PCoin k κ) R
+  | pty_red (s : list dir) (ks : list nat) (Δ : list string)
+      (k : nat) (ρ : rstage) (κ : rs_msg ρ -> F -> prot s ks)
+      (R' : rs_msg ρ -> F -> Prop) (R : Prop) :
+      1 <= k -> warity s ks ->
+      (∀ a c, pty s ks Δ (κ a c) (R' a c)) ->
+      (∀ (a : rs_msg ρ) (cs : list F), NoDup cs ->
+        List.length cs = k -> (∀ c, In c cs -> R' a c) -> R) ->
+      pty _ _ Δ (PRed k ρ κ) R
+  | pty_sub (s : list dir) (ks : list nat) (Δ : list string)
+      (π : prot s ks) (R R' : Prop) :
+      pty s ks Δ π R -> (R -> R') -> pty s ks Δ π R'.
 
   Lemma pty_arity :
     ∀ (s : list dir) (ks : list nat) (Δ : list string) (π : prot s ks)
       (R : Prop),
     pty s ks Δ π R -> warity s ks.
   Proof.
-    induction 1 as [Δ e ha | s ks Δ₁ Δ₂ e k R' ha (hb & hc) hd ihd |
-      s ks Δ M].
+    induction 1 as [Δ e ha | s ks Δ₁ Δ₂ e k R' ha (hb & hc) hx ihd |
+      s ks Δ M | Δ A chk |
+      s ks Δ k κ R' R hk (hb & hc) hx ihd hp |
+      s ks Δ k ρ κ R' R hk (hb & hc) hx ihd hp |
+      s ks Δ π R R' hx ihd hp].
     +
       split; [reflexivity | repeat constructor].
     +
@@ -344,6 +412,39 @@ Section Calculus.
         constructor; [lia | exact hc]].
     +
       exact (mp_arity M).
+    +
+      split; [reflexivity | constructor].
+    +
+      split; [cbn; rewrite hb; reflexivity |
+        constructor; [exact hk | exact hc]].
+    +
+      split; [cbn; rewrite hb; reflexivity |
+        constructor; [exact hk | exact hc]].
+    +
+      exact ihd.
+  Qed.
+
+  (* k answers at distinct coins *)
+  Lemma coin_sound :
+    ∀ (s : list dir) (ks : list nat) (k : nat)
+      (f : F -> proto s) (R' : F -> Prop) (R : Prop),
+    (∀ c, proto_sound (f c) ks (R' c)) ->
+    (∀ cs : list F, NoDup cs -> List.length cs = k ->
+      (∀ c, In c cs -> R' c) -> R) ->
+    proto_sound (Coin F lf f) (k :: ks) R.
+  Proof.
+    intros * ha hb t hc hx.
+    cbn in t, hc, hx.
+    destruct hc as (hc & he & hf).
+    eapply (hb (map (@projT1 F _) t) he).
+    +
+      rewrite length_map; exact hc.
+    +
+      intros c hg.
+      eapply in_map_iff in hg.
+      destruct hg as (ct & hg & hh); subst c.
+      eapply (ha (projT1 ct) (projT2 ct)); [eapply hf | eapply hx];
+      exact hh.
   Qed.
 
   Lemma sig_sound :
@@ -363,7 +464,10 @@ Section Calculus.
     pty s ks Δ π R -> proto_sound (erase lf (pshape π)) ks R.
   Proof.
     induction 1 as [Δ e ha | s ks Δ₁ Δ₂ e k R' ha (hw & hp) hb ihb |
-      s ks Δ M].
+      s ks Δ M | Δ A chk |
+      s ks Δ k κ R' R hk hw hb ihb hp |
+      s ks Δ k ρ κ R' R hk hw hb ihb hp |
+      s ks Δ π R R' hb ihb hp].
     +
       eapply sig_sound; exact ha.
     +
@@ -391,6 +495,19 @@ Section Calculus.
       exists (a, c, z); split; [exact hf | exact hg].
     +
       exact (mp_sound M).
+    +
+      intros (z & []) _ hb.
+      exists z; exact hb.
+    +
+      eapply (coin_sound _ ks k
+        (fun c => erase lf (pshape (κ c))) R' R ihb hp).
+    +
+      intros (a & t) hc hx.
+      eapply (coin_sound _ ks k
+        (fun c => erase lf (pshape (κ a c))) (R' a) R (ihb a) (hp a)
+        t hc hx).
+    +
+      intros t hc hx; eapply hp, (ihb t hc hx).
   Qed.
 
   (* ---------------- T6.7: knowledge error and cost ---------------- *)
@@ -455,6 +572,9 @@ Section Calculus.
     | PSig e => tr3 e
     | PSeq e k => {t : tr3 e & ptrans (k t)}
     | PPrim M => transcript (erase lf (mp_shape M))
+    | PFin A _ => A
+    | PCoin _ κ => {c : F & ptrans (κ c)}
+    | PRed _ ρ κ => {a : rs_msg ρ & {c : F & ptrans (κ a c)}}
     end.
 
   (* a witness for every stage; a later one is chosen from the
@@ -468,6 +588,12 @@ Section Calculus.
           ∀ r : pk_rand (spkgC e),
             pwit (k (rtr e w r (hd zero cs))) (tl cs)}
     | PPrim M => fun _ => mp_wit M
+    | PFin A _ => fun _ => A
+    | PCoin _ κ => fun cs => pwit (κ (hd zero cs)) (tl cs)
+    | PRed _ ρ κ => fun cs =>
+        {w : rs_wit ρ &
+          ∀ r : rs_rand ρ,
+            pwit (κ (rs_commit ρ w r) (hd zero cs)) (tl cs)}
     end.
 
   Fixpoint pvalid {s : list dir} {ks : list nat} (π : prot s ks) :
@@ -478,6 +604,11 @@ Section Calculus.
         pk_rel (spkgC e) (projT1 w) ∧
         ∀ r, pvalid (k _) (tl cs) (projT2 w r)
     | PPrim M => fun _ w => mp_rel M w
+    | PFin _ chk => fun _ z => chk z = true
+    | PCoin _ κ => fun cs w => pvalid (κ (hd zero cs)) (tl cs) w
+    | PRed _ ρ κ => fun cs w =>
+        rs_rel ρ (projT1 w) ∧
+        ∀ r, pvalid (κ _ _) (tl cs) (projT2 w r)
     end.
 
   (* the honest run, as a distribution; coins are read from cs *)
@@ -495,60 +626,172 @@ Section Calculus.
               (rtr e (projT1 w) r (hd zero cs)) u)))
     | PPrim M => fun cs w =>
         Bind (mp_rdist M) (fun r => Ret (mp_real M w r cs))
+    | PFin _ _ => fun _ z => Ret z
+    | PCoin _ κ => fun cs w =>
+        Bind (preal (κ (hd zero cs)) (tl cs) w)
+          (fun u => Ret (existT (fun c => ptrans (κ c)) (hd zero cs) u))
+    | PRed _ ρ κ => fun cs w =>
+        Bind (rs_rdist ρ) (fun r =>
+          Bind (preal (κ (rs_commit ρ (projT1 w) r) (hd zero cs))
+                 (tl cs) (projT2 w r))
+            (fun u => Ret (existT (fun a => {c : F & ptrans (κ a c)})
+              (rs_commit ρ (projT1 w) r)
+              (existT (fun c => ptrans (κ _ c)) (hd zero cs) u))))
     end.
 
-  (* the simulated run: no witness *)
-  Fixpoint psim {s : list dir} {ks : list nat} (π : prot s ks) :
-    list F -> dist (ptrans π) :=
-    match π as π0 return list F -> dist (ptrans π0) with
-    | PSig e => fun cs =>
-        Bind (pk_rdist (spkgC e)) (fun r => Ret (str e r (hd zero cs)))
-    | PSeq e k => fun cs =>
-        Bind (pk_rdist (spkgC e)) (fun r =>
-          Bind (psim (k (str e r (hd zero cs))) (tl cs))
-            (fun u => Ret (existT (fun t => ptrans (k t))
-              (str e r (hd zero cs)) u)))
-    | PPrim M => fun cs =>
-        Bind (mp_rdist M) (fun r => Ret (mp_sim M r cs))
-    end.
+  (* π is zero-knowledge on the witnesses in V: one simulator,
+     which sees the coins only, reproduces every honest run *)
+  Definition zk {s : list dir} {ks : list nat} (π : prot s ks)
+    (V : ∀ cs : list F, pwit π cs -> Prop) : Type :=
+    {sim : list F -> dist (ptrans π) |
+      ∀ (cs : list F) (w : pwit π cs), V cs w ->
+        dist_equiv (preal π cs w) (sim cs)}.
 
-  Theorem prot_shvzk :
-    ∀ (s : list dir) (ks : list nat) (π : prot s ks) (cs : list F)
-      (w : pwit π cs),
-    pvalid π cs w -> dist_equiv (preal π cs w) (psim π cs).
+  Definition zk_sig (e : sexp) : zk (PSig e) (pvalid (PSig e)).
   Proof.
-    unfold dist_equiv.
-    induction π as [e | s ks e k ih | s ks M]; intros cs w ha.
-    +
-      cbn in ha |- *.
-      eapply (bind_cont_perm (pk_rdist (spkgC e)) (pk_rdist (spkgC e))
-        (fun r => (pk_commit (spkgC e) w r,
-                   pk_respond (spkgC e) w r (hd zero cs)))
-        (fun r => pk_sim (spkgC e) r (hd zero cs))
-        (fun y => Ret (fst y, hd zero cs, snd y))).
-      eapply pk_shvzk; exact ha.
-    +
-      destruct w as (w & f).
-      cbn in ha; destruct ha as (ha & hb).
-      cbn [preal psim projT1 projT2].
-      eapply Permutation_trans.
-      {
-        eapply bind_perm_r.
-        intros r p hc.
-        eapply bind_perm_l.
-        eapply ih, hb.
-      }
-      eapply (bind_cont_perm (pk_rdist (spkgC e)) (pk_rdist (spkgC e))
-        (fun r => (pk_commit (spkgC e) w r,
-                   pk_respond (spkgC e) w r (hd zero cs)))
-        (fun r => pk_sim (spkgC e) r (hd zero cs))
-        (fun y => Bind (psim (k (fst y, hd zero cs, snd y)) (tl cs))
+    exists (fun cs =>
+      Bind (pk_rdist (spkgC e)) (fun r => Ret (str e r (hd zero cs)))).
+    intros cs w ha.
+    cbn in ha |- *.
+    eapply (bind_cont_perm (pk_rdist (spkgC e)) (pk_rdist (spkgC e))
+      (fun r => (pk_commit (spkgC e) w r,
+                 pk_respond (spkgC e) w r (hd zero cs)))
+      (fun r => pk_sim (spkgC e) r (hd zero cs))
+      (fun y => Ret (fst y, hd zero cs, snd y))).
+    eapply pk_shvzk; exact ha.
+  Defined.
+
+  Definition zk_seq {s : list dir} {ks : list nat} (e : sexp)
+    (k : tr3 e -> prot s ks) :
+    (∀ t, zk (k t) (pvalid (k t))) ->
+    zk (PSeq e k) (pvalid (PSeq e k)).
+  Proof.
+    intros X.
+    exists (fun cs =>
+      Bind (pk_rdist (spkgC e)) (fun r =>
+        Bind (proj1_sig (X (str e r (hd zero cs))) (tl cs))
           (fun u => Ret (existT (fun t => ptrans (k t))
-            (fst y, hd zero cs, snd y) u)))).
-      eapply pk_shvzk; exact ha.
+            (str e r (hd zero cs)) u)))).
+    intros cs (w & f) ha.
+    cbn in ha; destruct ha as (ha & hb).
+    cbn [preal projT1 projT2].
+    eapply Permutation_trans.
+    {
+      eapply bind_perm_r.
+      intros r p hc.
+      eapply bind_perm_l.
+      eapply (proj2_sig (X _)), hb.
+    }
+    eapply (bind_cont_perm (pk_rdist (spkgC e)) (pk_rdist (spkgC e))
+      (fun r => (pk_commit (spkgC e) w r,
+                 pk_respond (spkgC e) w r (hd zero cs)))
+      (fun r => pk_sim (spkgC e) r (hd zero cs))
+      (fun y => Bind (proj1_sig (X (fst y, hd zero cs, snd y)) (tl cs))
+        (fun u => Ret (existT (fun t => ptrans (k t))
+          (fst y, hd zero cs, snd y) u)))).
+    eapply pk_shvzk; exact ha.
+  Defined.
+
+  Definition zk_prim {s : list dir} {ks : list nat} (M : mpkg s ks) :
+    zk (PPrim M) (pvalid (PPrim M)).
+  Proof.
+    exists (fun cs => Bind (mp_rdist M) (fun r => Ret (mp_sim M r cs))).
+    intros cs w ha.
+    eapply (mp_shvzk M w cs ha).
+  Defined.
+
+  Definition zk_coin {s : list dir} {ks : list nat} (k : nat)
+    (κ : F -> prot s ks)
+    (V : ∀ (c : F) (cs : list F), pwit (κ c) cs -> Prop) :
+    (∀ c, zk (κ c) (V c)) ->
+    zk (PCoin k κ) (fun cs w => V (hd zero cs) (tl cs) w).
+  Proof.
+    intros X.
+    exists (fun cs =>
+      Bind (proj1_sig (X (hd zero cs)) (tl cs))
+        (fun u => Ret (existT (fun c => ptrans (κ c)) (hd zero cs) u))).
+    intros cs w ha.
+    cbn [preal].
+    eapply bind_perm_l.
+    eapply (proj2_sig (X _)), ha.
+  Defined.
+
+  Definition zk_sub {s : list dir} {ks : list nat} (π : prot s ks)
+    (V V' : ∀ cs : list F, pwit π cs -> Prop) :
+    zk π V -> (∀ cs w, V' cs w -> V cs w) -> zk π V'.
+  Proof.
+    intros (sim & ha) hb.
+    exists sim.
+    intros cs w hc; eapply ha, hb, hc.
+  Defined.
+
+  (* The mask rule.  A reduction stage is zero-knowledge, whatever
+     the rest is, when (1) the value nxt handed to the rest is
+     distributed as D', independently of the witness, and (2) the
+     stage's message together with the rest's honest run is a
+     function S of that value alone. *)
+  Definition zk_hide {s : list dir} {ks : list nat} (k : nat)
+    (ρ : rstage) (κ : rs_msg ρ -> F -> prot s ks)
+    (V : ∀ cs : list F, pwit (PRed k ρ κ) cs -> Prop)
+    (W' : Type) (D' : list F -> dist W')
+    (nxt : rs_wit ρ -> rs_rand ρ -> F -> W')
+    (S : list F -> W' -> dist (ptrans (PRed k ρ κ))) :
+    (∀ (cs : list F) (w : pwit (PRed k ρ κ) cs), V cs w ->
+      Permutation
+        (Bind (rs_rdist ρ)
+          (fun r => Ret (nxt (projT1 w) r (hd zero cs))))
+        (Bind (D' cs) (fun x => Ret x))) ->
+    (∀ (cs : list F) (w : pwit (PRed k ρ κ) cs), V cs w ->
+      ∀ r : rs_rand ρ,
+      Permutation
+        (Bind (preal (κ (rs_commit ρ (projT1 w) r) (hd zero cs))
+                (tl cs) (projT2 w r))
+          (fun u => Ret (existT (fun a => {c : F & ptrans (κ a c)})
+            (rs_commit ρ (projT1 w) r)
+            (existT (fun c => ptrans (κ _ c)) (hd zero cs) u))))
+        (S cs (nxt (projT1 w) r (hd zero cs)))) ->
+    zk (PRed k ρ κ) V.
+  Proof.
+    intros ha hb.
+    exists (fun cs => Bind (D' cs) (S cs)).
+    intros cs w hc.
+    unfold dist_equiv.
+    cbn [preal].
+    eapply Permutation_trans.
+    {
+      eapply bind_perm_r.
+      intros r p _.
+      eapply (hb cs w hc r).
+    }
+    eapply (bind_cont_perm (rs_rdist ρ) (D' cs)
+      (fun r => nxt (projT1 w) r (hd zero cs)) (fun x => x) (S cs)).
+    eapply (ha cs w hc).
+  Defined.
+
+  (* terms built from Σ-stages and primitives *)
+  Inductive sigma_only : ∀ (s : list dir) (ks : list nat),
+    prot s ks -> Type :=
+  | so_sig (e : sexp) : sigma_only _ _ (PSig e)
+  | so_seq (s : list dir) (ks : list nat) (e : sexp)
+      (k : tr3 e -> prot s ks) :
+      (∀ t, sigma_only s ks (k t)) -> sigma_only _ _ (PSeq e k)
+  | so_prim (s : list dir) (ks : list nat) (M : mpkg s ks) :
+      sigma_only s ks (PPrim M).
+
+  (* T6.8, T7.10: such a term is zero-knowledge on every valid
+     witness *)
+  Definition prot_shvzk :
+    ∀ (s : list dir) (ks : list nat) (π : prot s ks),
+    sigma_only s ks π -> zk π (pvalid π).
+  Proof.
+    induction 1 as [e | s ks e k ha ih | s ks M].
     +
-      eapply (mp_shvzk M w cs ha).
-  Qed.
+      eapply zk_sig.
+    +
+      eapply zk_seq; exact ih.
+    +
+      eapply zk_prim.
+  Defined.
 
   (* ---------------- T6.9: completeness ---------------- *)
 
@@ -559,6 +802,10 @@ Section Calculus.
     | PSeq e k => fun u =>
         ok3 e (projT1 u) && paccept (k (projT1 u)) (projT2 u)
     | PPrim M => fun u => accept (erase lf (mp_shape M)) u
+    | PFin _ chk => fun z => chk z
+    | PCoin _ κ => fun u => paccept (κ (projT1 u)) (projT2 u)
+    | PRed _ ρ κ => fun u =>
+        paccept (κ (projT1 u) (projT1 (projT2 u))) (projT2 (projT2 u))
     end.
 
   (* every transcript the honest run can produce is accepted *)
@@ -569,7 +816,8 @@ Section Calculus.
     ∀ (u : ptrans π) (p : prob),
     In (u, p) (preal π cs w) -> paccept π u = true.
   Proof.
-    induction π as [e | s ks e k ih | s ks M]; intros cs w ha u p hb.
+    induction π as [e | s ks e k ih | s ks M | A chk | s ks k κ ih |
+      s ks k ρ κ ih]; intros cs w ha u p hb.
     +
       cbn in ha, hb |- *.
       destruct (bind_in _ _ _ _ _ _ hb) as (r & pa & pb & _ & hc).
@@ -593,6 +841,31 @@ Section Calculus.
       destruct (bind_in _ _ _ _ _ _ hb) as (r & pa & pb & _ & hc).
       destruct hc as [hc | []]; inversion hc; subst.
       eapply mp_complete; exact ha.
+    +
+      cbn in ha, hb |- *.
+      destruct hb as [hb | []]; inversion hb; subst.
+      exact ha.
+    +
+      cbn [preal] in hb.
+      destruct (bind_in _ _ _ _ _ _ hb) as (v & pv & pw & hc & hx).
+      destruct hx as [hx | []].
+      assert (hg : u = existT (fun c => ptrans (κ c)) (hd zero cs) v)
+        by (inversion hx; reflexivity).
+      subst u; cbn.
+      eapply (ih _ (tl cs) w ha v pv hc).
+    +
+      destruct w as (w & f).
+      cbn in ha; destruct ha as (ha & hc).
+      cbn [preal projT1 projT2] in hb.
+      destruct (bind_in _ _ _ _ _ _ hb) as (r & pa & pb & _ & hx).
+      destruct (bind_in _ _ _ _ _ _ hx) as (v & pv & pw & he & hf).
+      destruct hf as [hf | []].
+      assert (hg : u = existT (fun a => {c : F & ptrans (κ a c)})
+        (rs_commit ρ w r)
+        (existT (fun c => ptrans (κ _ c)) (hd zero cs) v))
+        by (inversion hf; reflexivity).
+      subst u; cbn.
+      eapply (ih _ _ (tl cs) (f r) (hc r) v pv he).
   Qed.
 
   (* a transcript of the term is a run of its shape *)
@@ -616,13 +889,21 @@ Section Calculus.
             end v
         end
     | PPrim M => fun u => u
+    | PFin _ _ => fun z => existT _ z tt
+    | PCoin _ κ => fun u =>
+        existT _ (projT1 u) (to_tr (κ (projT1 u)) (projT2 u))
+    | PRed _ ρ κ => fun u =>
+        existT _ (projT1 u) (existT _ (projT1 (projT2 u))
+          (to_tr (κ (projT1 u) (projT1 (projT2 u)))
+            (projT2 (projT2 u))))
     end.
 
   Lemma accept_to_tr :
     ∀ (s : list dir) (ks : list nat) (π : prot s ks) (u : ptrans π),
     accept (erase lf (pshape π)) (to_tr π u) = paccept π u.
   Proof.
-    induction π as [e | s ks e k ih | s ks M]; intros u.
+    induction π as [e | s ks e k ih | s ks M | A chk | s ks k κ ih |
+      s ks k ρ κ ih]; intros u.
     +
       destruct u as ((a & c) & z); reflexivity.
     +
@@ -631,6 +912,12 @@ Section Calculus.
       rewrite accept_guard_tr, ih; reflexivity.
     +
       reflexivity.
+    +
+      reflexivity.
+    +
+      destruct u as (c & v); cbn; eapply ih.
+    +
+      destruct u as (a & c & v); cbn; eapply ih.
   Qed.
 
   Corollary preal_accepts_shape :
@@ -657,9 +944,6 @@ Section Calculus.
       accept (erase lf (pshape π)) (to_tr π u) = true) ∧
     (* sound at the arities of the term *)
     proto_sound (erase lf (pshape π)) ks R ∧
-    (* zero-knowledge: the simulator is indistinguishable *)
-    (∀ (cs : list F) (w : pwit π cs), pvalid π cs w ->
-      dist_equiv (preal π cs w) (psim π cs)) ∧
     (* knowledge error from the arities *)
     (∀ (hne : cvectors lf (List.length ks) <> []),
       Forall (fun k => k <= q) ks -> ¬ R ->
@@ -675,14 +959,12 @@ Section Calculus.
       dwf _ ks t -> dleaves _ ks t = Kprod ks).
   Proof.
     intros * ha.
-    split; [| split; [| split; [| split]]].
+    split; [| split; [| split]].
     +
       intros cs w hb u p hc.
       eapply (preal_accepts_shape s ks π cs w hb u p hc).
     +
       eapply pty_sound; exact ha.
-    +
-      intros; eapply prot_shvzk; assumption.
     +
       intros hne hb hc σ.
       eapply (pty_knowledge_error s ks Δ π R hne hb ha hc σ).
