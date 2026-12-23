@@ -35,7 +35,7 @@ Import ListNotations.
     when no variable is on both sides.
   - realises_and (T4.4): AND splits the context.
   - realises_or (T4.5): OR shares it; no side condition.
-  - realises_weaken, realises_brk (T4.6).
+  - realises_weaken, realises_brk, realises_iff (T4.6).
   - realises_contract (T4.8): if both conjuncts open one commitment,
     to x₁ and to x₂, the same package realises the statement with
     x₁ = x₂ added, up to A = B ^ d.  The package does not change;
@@ -125,6 +125,23 @@ Section Realises.
     constructor; [exact ha | exact hb |].
     intro he; destruct (hc he) as [hf | hf];
     [left; exact hf | right; eapply hd; exact hf].
+  Qed.
+
+  (* Realisation only depends on the statement up to equivalence. *)
+  Lemma realises_iff :
+    ∀ (Δ : list V) (P : sigma_pkg C) (S S' : env -> Prop) (Brk : Prop),
+    (∀ e, S e <-> S' e) -> realises Δ P S Brk -> realises Δ P S' Brk.
+  Proof.
+    intros * ha [hb hc hd].
+    constructor.
+    +
+      intros e e' he hf.
+      eapply ha, (hb e e' he), ha; exact hf.
+    +
+      intros (e & he); eapply hc; exists e; eapply ha; exact he.
+    +
+      intros he; destruct (hd he) as [(e & hf) | hf];
+      [left; exists e; eapply ha; exact hf | right; exact hf].
   Qed.
 
   (* T4.4: AND splits the context. *)

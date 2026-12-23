@@ -1,4 +1,5 @@
-From Stdlib Require Import Utf8 List Bool String Lia.
+From Stdlib Require Import Setoid setoid_ring.Field
+  Utf8 List Bool String Lia.
 From Stdlib Require Vector.
 From Algebra Require Import
   Hierarchy Group Monoid
@@ -26,6 +27,7 @@ Import ListNotations.
     derivation.
   - wt_knowledge_error: hence a well-typed statement that no
     environment satisfies is accepted with probability ≤ 1/|lf|.
+  - log_leaf_denote: the denotation of a one-term leaf.
   - repair_disj_inv, repair_wt (T4.11): the Pedersen repair of
     AND(sc, OR(sa, sb)) is well typed, when sc, sa, sb are pure and
     share exactly one variable x.
@@ -129,6 +131,34 @@ Section DslTyped.
     eapply (realises_knowledge_error lf Δ (pkgC s)
       (fun e => denoteC e s) False hne
       (wt_realises Δ s ha hb hc) Hnd hd he (fun hf => hf)).
+  Qed.
+
+  Add Field field : (@field_theory_for_stdlib_tactic F
+    eq zero one opp add mul sub inv div vector_space_field).
+
+  (* A one-term leaf says: the point Pn is Bn to the power v. *)
+  Lemma log_leaf_denote :
+    ∀ (Pn v Bn : string) (e : string -> F),
+    denoteC e (SLeaf [@simple_eq F one Pn [mkterm (PConst one) v Bn]])
+    <-> genv Pn = gpow (genv Bn) (e v).
+  Proof.
+    intros *.
+    assert (ha : mul one (e v) = e v). field.
+    assert (hb : @eq_denote F add mul opp G gid gop gpow genv penv e
+      (@simple_eq F one Pn [mkterm (PConst one) v Bn]) <->
+      genv Pn = gpow (genv Bn) (e v)).
+    {
+      rewrite (@simple_eq_denote F zero one add mul sub div opp inv
+        G gid ginv gop gpow genv penv Hvec).
+      unfold terms_fold, term_denote; cbn.
+      rewrite ha, right_identity; reflexivity.
+    }
+    cbn [stmt_denote]; split; intro hc.
+    +
+      inversion hc as [| ? ? hd he]; subst.
+      eapply hb; exact hd.
+    +
+      constructor; [eapply hb; exact hc | constructor].
   Qed.
 
   (* ---------------- The repair is well typed ---------------- *)

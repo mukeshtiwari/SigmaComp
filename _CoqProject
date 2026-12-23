@@ -87,6 +87,10 @@ _build/default/src/Typed/Knowledge.v
 _build/default/src/Typed/Linear.v
 _build/default/src/Typed/RuleLinear.v
 _build/default/src/Typed/DslTyped.v
+_build/default/src/Typed/NeqTyped.v
+_build/default/src/Typed/FoldProto.v
+_build/default/src/Typed/PivotTyped.v
+_build/default/src/Typed/ZpEnum.v
 _build/default/src/Typed/Examples.v
 _build/default/src/Examples/Prime.v
 _build/default/src/Examples/primeP.v
@@ -104,6 +108,7 @@ _build/default/src/Examples/CompilerHelios.v
 _build/default/src/Examples/CompilerFeatures.v
 _build/default/src/Examples/CheckerNecessity.v
 _build/default/src/Examples/LinearNecessity.v
+_build/default/src/Examples/TypedHelios.v
 _build/default/src/Examples/ConcreteBounds.v
 _build/default/src/Examples/RealWorld.v
 _build/default/src/Examples/CompressedIns.v
