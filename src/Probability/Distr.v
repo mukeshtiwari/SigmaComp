@@ -1876,4 +1876,29 @@ Section DistrPerm.
     rewrite bind_ret_left; reflexivity.
   Qed.
 
+  (* non-emptiness: a distribution with an outcome *)
+  Lemma ret_ne {A : Type} : ∀ a : A, Ret a <> [].
+  Proof.
+    intros a; unfold Ret; discriminate.
+  Qed.
+
+  Lemma bind_ne {A B : Type} :
+    ∀ (d : dist A) (f : A -> dist B),
+    d <> [] -> (∀ a, f a <> []) -> Bind d f <> [].
+  Proof.
+    intros d f ha hb.
+    destruct d as [|(a, p) d]; [congruence |].
+    cbn; intro hc.
+    eapply app_eq_nil in hc; destruct hc as (hc & _).
+    eapply map_eq_nil in hc.
+    eapply (hb a hc).
+  Qed.
+
+  Lemma uniform_ne {A : Type} :
+    ∀ (l : list A) (h : l <> []), uniform_with_replacement l h <> [].
+  Proof.
+    intros l h; unfold uniform_with_replacement.
+    intro ha; eapply map_eq_nil in ha; eapply h, ha.
+  Qed.
+
 End DistrPerm.

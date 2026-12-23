@@ -162,4 +162,12 @@ Section RuleAnd.
     intros *; reflexivity.
   Qed.
 
+  Lemma pkg_and_rdist_ne :
+    pk_rdist P <> [] -> pk_rdist Q <> [] -> pk_rdist pkg_and <> [].
+  Proof.
+    intros ha hb; cbn; unfold and_rdist.
+    eapply bind_ne; [exact ha | intros sP].
+    eapply bind_ne; [exact hb | intros sQ; eapply ret_ne].
+  Qed.
+
 End RuleAnd.

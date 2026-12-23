@@ -1034,4 +1034,24 @@ Section PkgThresh.
       pk_shvzk := thr_shvzk
     |}.
 
+  Lemma th_rd_ne :
+    (∀ j : nat, pk_rdist (P j) <> []) -> ∀ k : nat, th_rd k <> [].
+  Proof.
+    intros ha; induction k as [|k ih]; cbn [th_rd].
+    +
+      eapply ret_ne.
+    +
+      eapply bind_ne; [exact ih | intros s].
+      eapply bind_ne; [eapply ha | intros t; eapply ret_ne].
+  Qed.
+
+  Lemma pkg_thresh_rdist_ne :
+    (∀ j : nat, pk_rdist (P j) <> []) -> pk_rdist pkg_thresh <> [].
+  Proof.
+    intros ha; cbn; unfold thr_rdist.
+    eapply bind_ne; [eapply th_rd_ne, ha | intros s].
+    eapply bind_ne; [| intros e; eapply ret_ne].
+    eapply repeat_dist_ntimes_nonempty_vec, uniform_ne.
+  Qed.
+
 End PkgThresh.

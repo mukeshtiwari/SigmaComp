@@ -72,6 +72,9 @@ Import ListNotations.
   - preal_accepts (T6.9): every transcript in the support of the
     honest run is accepted — also as a run of the shape
     (preal_accepts_shape, via to_tr and accept_to_tr).
+  - preal_ne, honest_run_accepted: when every stage has some
+    randomness (plive) the honest run has a transcript, and it is
+    accepted; so completeness is not vacuous.
   - pty_sig_of_stmt, pty_two (T6.11): compiled DSL statements are
     terms, and so is a two-stage protocol.
 
@@ -90,8 +93,9 @@ Import ListNotations.
   - pty_seq, pty_coin and pty_red ask, as a side condition, that the tail's arity list
     has one positive entry per coin (warity); a continuation's
     domain may be empty, so this cannot be read off a tail.
-  - completeness says nothing if a randomness distribution is
-    empty; none is shown non-empty here.
+  - honest_run_accepted needs plive: Σ-stages always have
+    randomness, but a primitive's or a reduction stage's
+    distribution must be shown non-empty by its user.
   - no operational semantics: this is a typed syntax with a
     denotation.
 *)
@@ -930,6 +934,68 @@ Section Calculus.
   Proof.
     intros * ha u p hb.
     rewrite accept_to_tr; eapply preal_accepts; eassumption.
+  Qed.
+
+  (* ---------------- the honest run exists ---------------- *)
+
+  (* every stage that draws randomness has some.  Σ-stages always
+     do (Syntax.spkg_rdist_ne); primitives and reduction stages are
+     asked. *)
+  Fixpoint plive {s : list dir} {ks : list nat} (π : prot s ks) :
+    ∀ cs : list F, pwit π cs -> Prop :=
+    match π as π0 return ∀ cs : list F, pwit π0 cs -> Prop with
+    | PSig e => fun _ _ => True
+    | PSeq e k => fun cs w =>
+        ∀ r, plive (k _) (tl cs) (projT2 w r)
+    | PPrim M => fun _ _ => mp_rdist M <> []
+    | PFin _ _ => fun _ _ => True
+    | PCoin _ κ => fun cs w => plive (κ (hd zero cs)) (tl cs) w
+    | PRed _ ρ κ => fun cs w =>
+        rs_rdist ρ <> [] ∧
+        ∀ r, plive (κ _ _) (tl cs) (projT2 w r)
+    end.
+
+  Theorem preal_ne :
+    ∀ (s : list dir) (ks : list nat) (π : prot s ks) (cs : list F)
+      (w : pwit π cs),
+    plive π cs w -> preal π cs w <> [].
+  Proof.
+    induction π as [e | s ks e k ih | s ks M | A chk | s ks k κ ih |
+      s ks k ρ κ ih]; intros cs w ha; cbn [preal].
+    +
+      eapply bind_ne; [eapply spkg_rdist_ne | intros r; eapply ret_ne].
+    +
+      destruct w as (w & f); cbn in ha.
+      eapply bind_ne; [eapply spkg_rdist_ne | intros r].
+      eapply bind_ne; [eapply ih, ha | intros u; eapply ret_ne].
+    +
+      eapply bind_ne; [exact ha | intros r; eapply ret_ne].
+    +
+      eapply ret_ne.
+    +
+      eapply bind_ne; [eapply ih, ha | intros u; eapply ret_ne].
+    +
+      destruct w as (w & f); cbn in ha; destruct ha as (ha & hb).
+      eapply bind_ne; [exact ha | intros r].
+      eapply bind_ne; [eapply ih, hb | intros u; eapply ret_ne].
+  Qed.
+
+  (* so completeness is not vacuous: there is an honest run, and it
+     is accepted *)
+  Corollary honest_run_accepted :
+    ∀ (s : list dir) (ks : list nat) (π : prot s ks) (cs : list F)
+      (w : pwit π cs),
+    pvalid π cs w -> plive π cs w ->
+    ∃ (u : ptrans π) (p : prob),
+      In (u, p) (preal π cs w) ∧
+      accept (erase lf (pshape π)) (to_tr π u) = true.
+  Proof.
+    intros * ha hb.
+    pose proof (preal_ne s ks π cs w hb) as hc.
+    destruct (preal π cs w) as [|(u, p) l] eqn:he; [congruence |].
+    exists u, p; split; [left; reflexivity |].
+    eapply (preal_accepts_shape s ks π cs w ha u p).
+    rewrite he; left; reflexivity.
   Qed.
 
   (* ---------------- T6.10: adequacy ---------------- *)

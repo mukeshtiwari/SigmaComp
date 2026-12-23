@@ -55,6 +55,8 @@ Import ListNotations.
     then the folded response at every round — is valid, so by
     Calculus.preal_accepts every honest run is accepted
     (pivot_complete').
+  - pivot_run_accepted: for an honest witness there is an honest
+    run, and it is accepted (Calculus.honest_run_accepted).
   - zk_pivot' (T7.13): pivot_term' is zero-knowledge on honest
     witnesses, by Calculus.zk_coin and the mask rule Calculus.zk_hide:
     the masked response is uniform (PivotTerm.Uv_inj on
@@ -529,6 +531,47 @@ Section PivotDerived.
     eapply (preal_accepts_shape lf Hlfn Hnd Hall privs genv penv
       _ _ pivot_term' cs w); [| exact hb].
     eapply (hon_valid (hd zero cs) (tl cs) w ha).
+  Qed.
+
+  (* the honest run is not empty: the mask is drawn from a
+     non-empty distribution and the folds draw nothing *)
+  Lemma fold_live :
+    ∀ (m : nat) (s : cstateF) (z : list F) (cs : list F),
+    plive lf Hlfn Hnd Hall privs genv penv (fold_term m s) cs
+      (fold_wit m s z cs).
+  Proof.
+    induction m as [|m ih]; intros s z cs.
+    +
+      exact I.
+    +
+      cbn [fold_term fold_wit plive projT2].
+      split; [eapply ret_ne | intros r; eapply ih].
+  Qed.
+
+  Theorem pivot_run_accepted :
+    ∀ (cs : list F) (z : list F),
+    hon_rel z ->
+    ∃ (u : ptransC pivot_term') (p : prob),
+      In (u, p) (prealC pivot_term' cs
+        (hon_wit (hd zero cs) z (tl cs))) ∧
+      accept
+        (erase lf (pshape lf Hlfn Hnd Hall privs genv penv pivot_term'))
+        (to_tr lf Hlfn Hnd Hall privs genv penv pivot_term' u) = true.
+  Proof.
+    intros cs z ha.
+    eapply (honest_run_accepted lf Hlfn Hnd Hall privs genv penv
+      _ _ pivot_term' cs (hon_wit (hd zero cs) z (tl cs))).
+    +
+      eapply (hon_valid (hd zero cs) (tl cs)).
+      exists z; split; [exact ha | reflexivity].
+    +
+      unfold pivot_term', pivot_inner', hon_wit.
+      cbn [plive projT2 rs_rdist mask_stage].
+      split.
+      ++
+        eapply repeat_dist_ntimes_nonempty_vec, uniform_ne.
+      ++
+        intros r; eapply fold_live.
   Qed.
 
   (* ---------------- T7.13: zero-knowledge ---------------- *)

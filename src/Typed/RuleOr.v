@@ -294,4 +294,13 @@ Section RuleOr.
     eapply (pkg_or_shvzk (inr wr) c hb).
   Qed.
 
+  Lemma pkg_or_rdist_ne :
+    pk_rdist P <> [] -> pk_rdist Q <> [] -> pk_rdist pkg_or <> [].
+  Proof.
+    intros ha hb; cbn; unfold or_rdist.
+    eapply bind_ne; [exact ha | intros sP].
+    eapply bind_ne; [exact hb | intros sQ].
+    eapply bind_ne; [eapply uniform_ne | intros e; eapply ret_ne].
+  Qed.
+
 End RuleOr.

@@ -221,6 +221,50 @@ Section Syntax.
         end
     end.
 
+  (* every package of the calculus has some randomness *)
+  Lemma interp_rdist_ne :
+    ∀ r : @comp_rel G, pk_rdist (interpC r) <> [].
+  Proof.
+    induction r as [m k mat pub | rl ihl rr ihr | rl ihl rr ihr];
+    cbn in *.
+    +
+      eapply repeat_dist_ntimes_nonempty_vec, uniform_ne.
+    +
+      eapply bind_ne; [exact ihl | intros sl].
+      eapply bind_ne; [exact ihr | intros sr; eapply ret_ne].
+    +
+      eapply bind_ne; [exact ihl | intros sl].
+      eapply bind_ne; [exact ihr | intros sr].
+      eapply bind_ne; [eapply uniform_ne | intros c; eapply ret_ne].
+  Qed.
+
+  Fixpoint spkg_rdist_ne (e : sexp) : pk_rdist (spkg e) <> []
+  with spkgs_rdist_ne (es : sexps) (i : nat) {struct es} :
+    pk_rdist (spkgs es i) <> [].
+  Proof.
+    +
+      destruct e as [eqs | a b | a b | ? ? ? ? ? ? ? a b | thr es];
+      cbn [spkg].
+      ++
+        eapply interp_rdist_ne.
+      ++
+        eapply pkg_and_rdist_ne; eapply spkg_rdist_ne.
+      ++
+        eapply pkg_or_rdist_ne; eapply spkg_rdist_ne.
+      ++
+        eapply pkg_and_rdist_ne; eapply spkg_rdist_ne.
+      ++
+        eapply pkg_thresh_rdist_ne.
+        intros j; eapply spkgs_rdist_ne.
+    +
+      destruct es as [|e es']; cbn [spkgs].
+      ++
+        eapply interp_rdist_ne.
+      ++
+        destruct i as [|j];
+        [eapply spkg_rdist_ne | eapply spkgs_rdist_ne].
+  Qed.
+
   Fixpoint evars (e : sexp) : list string :=
     match e with
     | ELeaf eqs => stmt_vars (SLeaf eqs)

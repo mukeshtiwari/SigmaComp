@@ -16,8 +16,10 @@ Import Vspace Schnorr Zpfield.
     context stmt_vars or_stmtI, with the field enumerated by
     ZpEnum.zp_enum.
   - helios_adequate: Calculus.adequacy at that term — complete,
-    sound at [2], zero-knowledge, knowledge error (q − kerr [2])/q
-    and extractor cost Kprod [2], unreduced.
+    sound at [2], knowledge error (q − kerr [2])/q and extractor
+    cost Kprod [2], unreduced.
+  - helios_zk: the term is zero-knowledge on every valid witness
+    (Calculus.zk_sig).
 
   Both are instances; their statements are inferred.  They inherit
   the primitive-integer axioms of the primality certificates, as
@@ -35,3 +37,9 @@ Definition helios_adequate :=
     (@zp_enum q prime_q) (@zp_enum_nonempty q prime_q)
     (@zp_enum_nodup q prime_q) (@zp_enum_full q prime_q)
     privsI genvI penvI or_nodup _ _ _ _ _ helios_term.
+
+Definition helios_zk :=
+  zk_sig (Fdec := @zp_dec q) (Gdec := gdec) (Hvec := HvecH)
+    (@zp_enum q prime_q) (@zp_enum_nonempty q prime_q)
+    (@zp_enum_nodup q prime_q) (@zp_enum_full q prime_q)
+    privsI genvI penvI (of_stmt or_stmtI).
