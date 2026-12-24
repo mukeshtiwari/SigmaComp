@@ -76,8 +76,8 @@ subsumes reductions of knowledge.
 Two Lean developments are close to Sections~\ref{sec:terms}
 to~\ref{sec:cases}. ArkLib~\cite{arklib} formalises interactive
 oracle reductions with sequential composition and concrete
-soundness errors, for sum-check, FRI and related protocols; it has
-no $\Sigma$-protocols or disjunction, and composition of
+soundness errors, for sum-check, FRI and related protocols; we found
+no $\Sigma$-protocols or disjunction in it, and composition of
 zero-knowledge is listed as future work. The \textsf{sigma} library
 of zkSecurity~\cite{zksecurity-sigma} is closer still. It defines
 reductions between relations in the compressed-$\Sigma$ style and
@@ -99,8 +99,8 @@ Table~\ref{tab:related} summarises the comparison.
 \caption{Comparison with the closest work. ``Shared'' means a
   secret named in several sub-statements of a Boolean composition.
   ``Rounds'' means more than three moves. ``Error'' means a numeric knowledge error carried through
-  composition. Entries describe what the cited source verifies or
-  proves.}
+  composition. Entries describe what we found verified or proved in the
+  cited source.}
 \label{tab:related}
 \begin{tabular}{lcccccc}
 \toprule

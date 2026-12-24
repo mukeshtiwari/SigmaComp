@@ -15,7 +15,7 @@ are shorter. Table~\ref{tab:cases} collects them.
 The pivot of compressed $\Sigma$-protocol
 theory~\cite{attema-cramer20} proves that a committed vector
 satisfies a linear constraint. Fix generators
-$g_1, \dots, g_n, k \in \G$ and a linear form $L$ on $\F^n$. The
+$g_1, \dots, g_n, h \in \G$ and a linear form $L$ on $\F^n$. The
 statement is a pair $(P, y)$, and the relation is
 \[
   R_1(z) \iff g^z = P \;\land\; L(z) = y,
@@ -24,13 +24,13 @@ where $g^z = \prod_i g_i^{z_i}$. The protocol has three phases. We
 write a \emph{state} for a tuple $s$ of generators, an auxiliary
 generator, a linear form and a target, and say that $z$
 \emph{opens} $s$ when
-$g_s^{\,z} \cdot k_s^{\,L_s(z)} = T_s$; we write
+$g_s^{\,z} \cdot h_s^{\,L_s(z)} = T_s$; we write
 $\mathsf{open}(s)$ for the proposition that some $z$ of the right
 length does.
 \begin{enumerate}
 \item \emph{Reduction.} The verifier sends $c$. The two equations
   of $R_1$ become one: the state $s_c$ has the form $c \cdot L$ and
-  the target $P \cdot k^{c\,y}$, and is padded to dimension
+  the target $P \cdot h^{c\,y}$, and is padded to dimension
   $N = 2^\mu$, where $\mu = \lceil \log_2 n \rceil$.
 \item \emph{Masking.} The prover sends a commitment $A$ to a
   uniform mask $r \in \F^N$; the verifier sends $c'$. A standard
@@ -134,7 +134,7 @@ If $L$ has $n$ coefficients, then in every context
   \ptypes{\Delta}{\mathsf{pivot}}{R_{\mathsf{pivot}}}{2, 2, 3^\mu},
   \qquad
   R_{\mathsf{pivot}} \;=\;
-    \bigl(\text{no non-trivial relation among } g_1, \dots, g_n, k
+    \bigl(\text{no non-trivial relation among } g_1, \dots, g_n, h
     \bigr) \Rightarrow \exists z.\, R_1(z).
 \]
 \end{theorem}
