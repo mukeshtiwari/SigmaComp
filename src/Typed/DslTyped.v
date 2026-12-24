@@ -51,8 +51,10 @@ Import ListNotations.
     public input, and Dsl.auto_repair_complete assumes it is well
     formed.
 
-  Not proved here: several shared variables; non-pure branches; that
-  the commitment hides x.
+  Not proved here: several shared variables; non-pure branches.
+  That the commitment alone hides x, when dl_break holds, is
+  PedersenHiding.pedersen_hiding; that a run of the repaired
+  protocol hides x is not proved.
 *)
 Section DslTyped.
 
