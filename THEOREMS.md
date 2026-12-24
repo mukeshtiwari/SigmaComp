@@ -26,6 +26,27 @@ There is no computational model. "Up to a discrete-log relation" means
 the conclusion is a disjunction with a proposition such as
 `∃ d, A = B ^ d`; no reduction is formalised.
 
+## 1a. What the words mean
+
+The tables use four defined notions. Each is weaker than its informal
+name suggests, so the paper should state them.
+
+- **`ks`-special-sound for `R`** (`Tree.proto_sound p ks R`): every
+  well-formed accepting `ks`-tree of runs of the shape `p` yields the
+  proposition `R`. `R` is a `Prop`; no extractor function is built.
+- **realises** (`RuleLinear.realises Δ P S Brk`): `S` depends only on
+  the variables in `Δ`; if some environment satisfies `S` the
+  package's relation has a witness; and if the package's relation has
+  a witness then some environment satisfies `S`, or `Brk` holds. It
+  is a statement about existence of witnesses, both ways.
+- **zero-knowledge** (`pk_shvzk`, `Calculus.zk`): for fixed coins, the
+  honest and simulated transcript distributions are permutations of
+  each other as weighted lists (`dist_equiv`).
+- **knowledge error**: a count. For every deterministic prover
+  strategy, the number of coin vectors on which it is accepted,
+  under the uniform distribution on `lf^n`. Every such theorem also
+  takes the hypothesis that the set of coin vectors is non-empty.
+
 ## 2. The calculus
 
 ### 2.1 Syntax and judgement
@@ -45,7 +66,7 @@ the conclusion is a disjunction with a proposition such as
 |---|---|---|
 | Completeness | every transcript in the support of the honest run, for a valid witness, is accepted by the shape | `preal_accepts_shape` |
 | Soundness | the shape is `ks`-special-sound for `R`: every well-formed accepting `ks`-tree of runs yields `R` | `pty_sound` |
-| Knowledge error | if `R` is false and every arity is ≤ q, any prover is accepted on at most `q^n − ∏(q − kᵢ + 1)` of the `q^n` coin vectors | `pty_knowledge_error` |
+| Knowledge error | if `R` is false and every arity is ≤ q, any prover is accepted with probability at most `(q^n − kerr lf ks) / q^n`, where `kerr lf ks = ∏(q − kᵢ + 1)` | `pty_knowledge_error` |
 | Extractor cost | a well-formed tree has `∏ kᵢ` leaves | `pty_cost` |
 
 Completeness and non-vacuity: `honest_run_accepted` shows that for a
@@ -53,18 +74,23 @@ valid witness with `plive` (every stage that draws randomness has
 some) an honest transcript exists and is accepted. Σ-stages always
 satisfy this (`Syntax.spkg_rdist_ne`).
 
-Closed forms when all arities are 2: `kerr_two` (`(q−1)^m`),
-`Kprod_two` (`2^m`).
+Closed forms when all arities are 2: `kerr_two` (`(q−1)^m`, needs
+`2 ≤ q`), `Kprod_two` (`2^m`). The four parts are stated in the
+unreduced form (`kerr lf ks`, `Kprod ks`).
 
 ### 2.3 Σ-expressions
 
 | Claim | Theorem | File |
 |---|---|---|
-| A well-typed expression's package realises its statement over its context, up to a discrete-log relation between one of its base pairs | `sty_adequate` | `Typed/Syntax.v` |
-| Completeness, SHVZK, knowledge error `1/q` for expressions | `sty_complete`, `spkg_shvzk`, `sty_knowledge_error` | `Typed/Syntax.v` |
-| DSL statements embed with the same denotation and are typable exactly when the compiler's checker accepts them | `of_stmt_den`, `of_stmt_sty`, `sty_of_stmt` | `Typed/Syntax.v` |
-| The calculus's package for a DSL statement is the compiler's, component by component | `spkg_compile_agree`, `spkg_compile_verify` | `Typed/Agree.v` |
-| The classic unsound pattern is untypable, and typable once a commitment is shared | `unsound_untypable`, `share_example_sty` | `Typed/Syntax.v`, `Typed/SyntaxExamples.v` |
+| A well-typed expression's package realises its statement over its context, with escape `brk_holds (sbrk e)`: one of the expression's base pairs `(A, B)` satisfies `A = B ^ d` | `sty_adequate` | `Typed/Syntax.v` |
+| A satisfied well-typed expression has a witness whose honest transcripts verify, for every randomness and challenge | `sty_complete` | `Typed/Syntax.v` |
+| SHVZK for every expression, typed or not, on a valid package witness | `spkg_shvzk` | `Typed/Syntax.v` |
+| Knowledge error `1/q`, when `2 ≤ q`, no environment satisfies the statement and the escape is false | `sty_knowledge_error` | `Typed/Syntax.v` |
+| DSL statements embed with the same denotation (no hypothesis) | `of_stmt_den` | `Typed/Syntax.v` |
+| A DSL statement that is well formed (`wf_stmt`) and passes the checker (`disj_inv`) is typable, in the context of its variables | `of_stmt_sty` | `Typed/Syntax.v` |
+| Conversely, if its embedding is typable in any context, the checker accepts it; a rejected statement is untypable | `sty_of_stmt`, `unsound_untypable` | `Typed/Syntax.v` |
+| The calculus's package for a DSL statement agrees with the compiler's on every component, across equalities of the carrier types (no hypothesis on the statement) | `spkg_compile_agree`, `spkg_compile_verify` | `Typed/Agree.v` |
+| The classic unsound pattern, with a shared commitment, is typable | `share_example_sty` | `Typed/SyntaxExamples.v` |
 
 ### 2.4 Zero-knowledge as a separate judgement
 
@@ -93,26 +119,27 @@ are proofs of knowledge.
 | Compiled statements are packages (all four laws) | `interp` | `Typed/CompTyped.v` |
 | AND rule, for arbitrary packages | `pkg_and` | `Typed/RuleAnd.v` |
 | OR rule, for arbitrary packages | `pkg_or` | `Typed/RuleOr.v` |
-| OR is branch-hiding (witness indistinguishable) | `pkg_or_branch_hiding` | `Typed/RuleOr.v` |
+| OR is branch-hiding: given a valid left witness and a valid right witness, the two honest transcript distributions are equal | `pkg_or_branch_hiding` | `Typed/RuleOr.v` |
 | Threshold rule with a zero-knowledge wire format | `pkg_thresh`, `thr_shvzk` | `Typed/PkgThresh.v` |
-| The AND/OR rules are the compiler's | `interp_and_agree`, `interp_or_agree` | `Typed/CompRules.v` |
-| Sequential composition preserves SHVZK | `seq_shvzk` | `Typed/RuleSeq.v` |
-| Sequential composition: soundness at `ks ++ ks'` | `pseq_sound`, `seq_proto_sound` | `Typed/RuleRewind.v` |
+| The AND/OR rules are the compiler's: all ten components equal (types by `=`, functions pointwise) | `interp_and_agree`, `interp_or_agree` | `Typed/CompRules.v` |
+| Sequential composition preserves SHVZK; the second witness may depend on the first run's randomness and must be valid for every randomness | `seq_shvzk` | `Typed/RuleSeq.v` |
+| Sequential composition: soundness at `ks ++ ks'`, for `R ∧ ∃ r accepted, R' r` (some accepting first transcript, not a chosen one); needs one arity per coin of the first part and all arities ≥ 1 | `pseq_sound`, `seq_proto_sound` | `Typed/RuleRewind.v` |
 | A package's shape is sound at `[2]` | `pkg_proto_sound` | `Typed/Tree.v` |
-| Knowledge error from a shape and its arities | `proto_knowledge_error` | `Typed/Knowledge.v` |
-| Extractor success `≥ max(ε − κ, 0)^K` | `proto_extractor_success` | `Typed/Knowledge.v` |
+| Knowledge error from a shape and its arities; needs `NoDup` of the sample list, one arity per coin, `1 ≤ kᵢ ≤ q` | `proto_knowledge_error` | `Typed/Knowledge.v` |
+| The tree-finding extractor succeeds with probability at least `max(ε − κ, 0)^K` (`ε` the prover's acceptance rate, `κ` the knowledge error, `K = ∏ kᵢ`); same side conditions | `proto_extractor_success` | `Typed/Knowledge.v` |
 
 ## 4. Linear witness contexts
 
 | Claim | Theorem | File |
 |---|---|---|
-| The compiler's check `disj_inv` is type checking | `wt_iff_disj_inv`, `wt_principal`, `not_wt` | `Typed/Linear.v` |
-| ⊗ splits the context, ⊕ shares it (on packages) | `realises_and`, `realises_or` | `Typed/RuleLinear.v` |
-| Contraction is licensed by a commitment, up to `A = B ^ d` | `realises_contract` | `Typed/RuleLinear.v` |
-| A well-typed DSL statement's package realises its denotation, with no escape | `wt_realises` | `Typed/DslTyped.v` |
-| The Pedersen repair realises the original ill-typed statement | `repair_realises`, `repaired_knowledge_error` | `Typed/DslTyped.v` |
-| The split is necessary: the unsound pattern is ill typed and not realised | `unsound_ill_typed`, `unsound_not_realised` | `Examples/LinearNecessity.v` |
-| Threshold splits the context | `realises_thresh`, `sty_thr` | `Typed/RuleLinearThresh.v`, `Typed/Syntax.v` |
+| The compiler's check `disj_inv` is type checking: a statement has a derivation in some context iff the check accepts it; then its own variables are a context | `wt_iff_disj_inv`, `wt_principal`, `not_wt` | `Typed/Linear.v` |
+| ⊗ splits the context: needs the two contexts disjoint | `realises_and` | `Typed/RuleLinear.v` |
+| ⊕ needs no side condition (contexts are appended) | `realises_or` | `Typed/RuleLinear.v` |
+| Contraction: if both conjuncts force one commitment to open to `x₁` and to `x₂`, the same package realises the statement with `x₁ = x₂` added, with escape `A = B ^ d` added | `realises_contract` | `Typed/RuleLinear.v` |
+| A well-formed, well-typed DSL statement's package realises its denotation, with escape `False` | `wt_realises` | `Typed/DslTyped.v` |
+| The package of the Pedersen-repaired statement realises the original statement together with "the published commitment opens to `x`", with escape `A = B ^ d`; one shared variable, pure branches, fresh names assumed distinct | `repair_realises`, `repaired_knowledge_error` | `Typed/DslTyped.v` |
+| The split is necessary: the unsound pattern has no derivation, and its compiled package does not realise its denotation (over the concrete small group of `CheckerNecessity.v`) | `unsound_ill_typed`, `unsound_not_realised` | `Examples/LinearNecessity.v` |
+| Threshold: children realised over pairwise-disjoint contexts inside `Δ` give "at least `thr` of the statements hold in one environment" | `realises_thresh`, `sty_thr` | `Typed/RuleLinearThresh.v`, `Typed/Syntax.v` |
 
 ## 5. Case studies
 
@@ -123,10 +150,11 @@ Derived by the typing rules, stage by stage (`Typed/PivotDerived.v`):
 | Claim | Theorem |
 |---|---|
 | Fold rounds: `fold_term m s` has type `copen s` at `repeat 3 m` | `pty_fold` |
-| The pivot is typed at `2 :: 2 :: repeat 3 μ` for `no_relation (gs ++ [k]) -> ∃ z, r1_holds gs P ls y z` | `pty_pivot'` |
-| Soundness, knowledge error, cost `4·3^μ` | `pivot_adequate'` |
+| The pivot is typed at `2 :: 2 :: repeat 3 μ` for `no_relation (gs ++ [k]) -> ∃ z, r1_holds gs P ls y z`; needs `length ls = length gs` | `pty_pivot'` |
+| Soundness, knowledge error and cost by `adequacy`, in the unreduced form `kerr lf ks`, `Kprod ks` | `pivot_adequate'` |
 | The honest witness is valid; honest runs are accepted; one exists | `hon_valid`, `pivot_complete'`, `pivot_run_accepted` |
 | Zero-knowledge on the honest witness, by the mask rule | `zk_pivot'` |
+| In closed form: acceptance probability at most `(q^(μ+2) − (q−1)²(q−2)^μ) / q^(μ+2)` (needs `3 ≤ q`, `no_relation (gs ++ [k])`, no `z` with `r1_holds`); a well-formed tree has `4·3^μ` leaves | `pivot_knowledge_error'`, `pivot_cost'` |
 
 Stage premises used: `cbase_sound`, `cstep_sound`, `mask_extract`
 (`GeneralisedSigma/CompressedProtocol.v`), `pivot_sound`
@@ -139,7 +167,8 @@ As a primitive (`Typed/PivotTyped.v`, `Typed/PivotTerm.v`):
 | Claim | Theorem |
 |---|---|
 | The shape is sound at `2 :: 2 :: repeat 3 μ` | `pivot_proto_sound` |
-| Accepted on at most `q^(μ+2) − (q−1)²(q−2)^μ` coin vectors (needs `3 ≤ q`) | `pivot_knowledge_error` |
+| Accepted with probability at most `(q^(μ+2) − (q−1)²(q−2)^μ) / q^(μ+2)`; needs `3 ≤ q`, `no_relation (gs ++ [k])` and no `z` with `r1_holds` | `pivot_knowledge_error` |
+| A well-formed tree has `4·3^μ` leaves | `pivot_extractor_cost` |
 | Distribution-level zero-knowledge | `pivot_shvzk` |
 | The pivot as a `PPrim` term; a Σ-stage followed by it | `pty_pivot`, `pty_then_pivot` |
 
@@ -147,10 +176,10 @@ As a primitive (`Typed/PivotTyped.v`, `Typed/PivotTerm.v`):
 
 | Claim | Theorem | File |
 |---|---|---|
-| Not-equals realises `L(x) ≠ 0 ∧ C = A^L(x)·B^r`, up to `A = B ^ d` | `neq_realises`, `neq_knowledge_error` | `Typed/NeqTyped.v` |
-| Helios disjunction: typed, realised, branch-hiding | `helios_wt`, `helios_realises`, `helios_branch_hiding` | `Examples/TypedHelios.v` |
+| Not-equals realises `L(x) ≠ 0 ∧ C = A^L(x)·B^r` over `[x; r]`, with escape `A = B ^ d`; knowledge error `1/q` when neither holds | `neq_realises`, `neq_knowledge_error` | `Typed/NeqTyped.v` |
+| Helios disjunction: typed; realises `H1 = G^x ∨ H2 = G^y` with escape `False`; branch-hiding for the rule's package (an instance, stated as a `Definition`) | `helios_wt`, `helios_realises`, `helios_branch_hiding` | `Examples/TypedHelios.v` |
 | Helios as a term; adequacy; zero-knowledge | `helios_term`, `helios_adequate`, `helios_zk` | `Examples/TypedCalculus.v` |
-| Threshold term, 2-of-3 | `thr_example_sty`, `thr_example_adequate` | `Typed/SyntaxExamples.v` |
+| Threshold term, 2-of-3; typed when the field has at least three nonzero elements | `thr_example_sty`, `thr_example_adequate` | `Typed/SyntaxExamples.v` |
 
 ## 6. Not proved
 
@@ -180,6 +209,9 @@ The paper must not claim any of the following.
   variable.
 
 **Soundness and knowledge error**
+
+- Soundness conclusions are propositions (`∃ w, …`). No extractor is
+  defined as a function; `realises` relates existence of witnesses.
 
 - No hardness assumption and no reduction. `no_relation` and
   `A = B ^ d` are propositions about the generators.

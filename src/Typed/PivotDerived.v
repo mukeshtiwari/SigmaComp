@@ -51,6 +51,10 @@ Import ListNotations.
     Calculus.adequacy at that derivation: soundness, knowledge error
     and extractor cost.  None of Folding.fold_tree_sound_inv,
     pi1_special_sound_any_dim, pivot_proto_sound is used.
+  - pivot_knowledge_error', pivot_cost': the same in closed form —
+    acceptance probability at most
+    (q^(μ+2) − (q−1)²(q−2)^μ) / q^(μ+2) when 3 ≤ q, and 4·3^μ
+    leaves — by PivotTyped.pivot_kerr and pivot_Kprod.
   - hon_valid (T7.14): the honest witness — the padded z at the mask,
     then the folded response at every round — is valid, so by
     Calculus.preal_accepts every honest run is accepted
@@ -368,6 +372,53 @@ Section PivotDerived.
   Definition pivot_adequate' :=
     adequacy lf Hlfn Hnd Hall privs genv penv Hpn _ _ [] pivot_term'
       pivot_R' (pty_pivot' []).
+
+  (* the bound and the cost in closed form *)
+  Theorem pivot_knowledge_error' :
+    ∀ (hne : cvectors lf (List.length (2 :: 2 :: ks3)) <> []),
+    3 <= List.length lf ->
+    no_relationF (gs ++ [k]) ->
+    ¬ (∃ z : list F, r1_holdsF gs P ls y z) ->
+    ∀ σ : strategy
+      (pshape lf Hlfn Hnd Hall privs genv penv pivot_term'),
+    leq (prob_of_an_event
+          (run (pshape lf Hlfn Hnd Hall privs genv penv pivot_term') σ)
+          (uniform_with_replacement
+            (cvectors lf (List.length (2 :: 2 :: ks3))) hne))
+        {| num := Nat.pow (List.length lf) (List.length (2 :: 2 :: ks3)) -
+                  (List.length lf - 1) *
+                  ((List.length lf - 1) * Nat.pow (List.length lf - 2) μ);
+           denum := BinPos.Pos.of_nat
+             (Nat.pow (List.length lf) (List.length (2 :: 2 :: ks3))) |}
+      = true.
+  Proof.
+    intros hne ha hb hc σ.
+    rewrite <- (pivot_kerr lf gs ha).
+    eapply (pty_knowledge_error lf Hlfn Hnd Hall privs genv penv Hpn
+      _ _ [] pivot_term' pivot_R' hne).
+    +
+      constructor; [lia |].
+      constructor; [lia |].
+      eapply Forall_forall; intros j hj.
+      eapply repeat_spec in hj; subst j; exact ha.
+    +
+      eapply pty_pivot'.
+    +
+      intro hx; eapply hc, hx, hb.
+  Qed.
+
+  Theorem pivot_cost' :
+    ∀ t : dtree
+      (erase lf (pshape lf Hlfn Hnd Hall privs genv penv pivot_term'))
+      (2 :: 2 :: ks3),
+    dwf _ (2 :: 2 :: ks3) t ->
+    dleaves _ (2 :: 2 :: ks3) t = 4 * Nat.pow 3 μ.
+  Proof.
+    intros t ha.
+    rewrite <- (pivot_Kprod gs).
+    eapply (pty_cost lf Hlfn Hnd Hall privs genv penv
+      _ _ [] pivot_term' pivot_R' t (pty_pivot' []) ha).
+  Qed.
 
   (* ---------------- T7.14: the honest witness ---------------- *)
 
