@@ -1,0 +1,316 @@
+\section{Protocol Terms and Adequacy}
+\label{sec:terms}
+
+A $\Sigma$-expression is one three-move proof. Protocols in use are
+longer: a proof may be followed by another that depends on its
+transcript, and compressed proofs replace the last message by
+several rounds, each with its own coin. This section gives terms for
+such protocols and one judgement for them. The judgement is indexed
+by a list of \emph{arities}, one per verifier coin; the arity of a
+coin is the number of distinct answers an extractor needs at it.
+One theorem then gives, for every derivable judgement, completeness,
+special soundness at the arity list, a bound on the acceptance
+probability of a cheating prover, and the size of the extraction
+tree.
+
+\subsection{Shapes}
+\label{sec:shapes}
+
+What the verifier sees of a protocol is its \emph{shape}, a tree of
+moves:
+\[
+  S \;::=\; \ssend{a{:}A}{S}
+     \;\mid\; \scoin{c}{S}
+     \;\mid\; \sdone{b}
+\]
+In $\ssend{a{:}A}{S}$ the prover sends a value $a$ of type $A$ and
+the protocol continues as $S$, which may mention $a$. In
+$\scoin{c}{S}$ the verifier sends a coin $c \in \F$. The verdict
+$b$ of $\sdone{b}$ is a Boolean that may depend on every earlier
+message and coin. A shape has no prover, no simulator and no
+relation; it is the verifier alone.
+
+A \emph{transcript} of $S$ gives one value per move, and the shape
+\emph{accepts} it when the verdict it reaches is true. In the
+development a shape is indexed by the list of the directions of its
+moves, so that the number of its coins is known from its type.
+A package $P$ (Section~\ref{sec:sigma}) has the shape
+$\ssend{a}{\scoin{c}{\ssend{z}{\sdone{(\mathsf{verify}\;a\;c\;z)}}}}$.
+
+\subsection{Trees of runs and special soundness}
+\label{sec:trees}
+
+Let $\ks = k_1, \dots, k_n$ give one positive number per coin of
+$S$. A \emph{$\ks$-tree} of $S$ has one branch at each prover move,
+carrying the message sent, and a list of branches at the $i$-th
+coin, each carrying a coin. The tree is \emph{well formed} when the
+list at the $i$-th coin has length $k_i$ and its coins are pairwise
+distinct. It is \emph{accepting} when every leaf's verdict is true.
+A $\ks$-tree is what an extractor obtains by rewinding a prover:
+below a coin of arity $k$ the prover's continuation is run $k$
+times. Since a later message type may depend on earlier messages
+and coins, the type of trees is defined by recursion on the shape.
+
+\begin{definition}[\rocq{proto\_sound}]
+\label{def:sound}
+A shape $S$ is \emph{$\ks$-sound for} a proposition $R$ when every
+well-formed accepting $\ks$-tree of $S$ implies $R$.
+\end{definition}
+
+For the shape of a package and $\ks = 2$ this is special soundness:
+two accepting transcripts with the same first message and distinct
+challenges imply that the relation has a witness
+(\rocq{pkg\_proto\_sound}). In general it is the
+$(k_1, \dots, k_n)$-special soundness of
+Attema and Cramer~\cite{attema-cramer20}. Two points about the
+definition matter later. First, $R$ is a proposition: the
+definition says that a tree implies $R$, and no function from trees
+to witnesses is constructed. Second, well-formedness does not ask
+the coins of a tree to lie in any particular set.
+
+\subsection{Terms}
+
+Protocol terms are given by
+\[
+  \pi \;::=\; \psig{e}
+     \;\mid\; \pseq{e}{t}{\pi}
+     \;\mid\; \pprim{M}
+     \;\mid\; \pfin{A}{\mathit{chk}}
+     \;\mid\; \pcoin{k}{c}{\pi}
+     \;\mid\; \pred{k}{\rho}{a\,c}{\pi}
+\]
+\begin{itemize}
+\item $\psig{e}$ runs the package of the $\Sigma$-expression $e$.
+\item $\pseq{e}{t}{\pi}$ runs the package of $e$ and continues with
+  $\pi$, which may depend on the transcript $t$ of $e$.
+\item $\pprim{M}$ is a \emph{primitive}: a shape supplied together
+  with a proposition $R_M$, a relation, a prover, a simulator, and
+  proofs that the shape is $\ks$-sound for $R_M$, complete, and
+  special honest-verifier zero-knowledge. It is the multi-round
+  analogue of a package.
+\item $\pfin{A}{\mathit{chk}}$ is a last message of type $A$,
+  accepted when the decidable check $\mathit{chk}$ holds of it.
+\item $\pcoin{k}{c}{\pi}$ is a verifier coin of arity $k$; the rest
+  depends on it.
+\item $\pred{k}{\rho}{a\,c}{\pi}$ is a \emph{reduction stage}: the
+  prover sends a message $a$ of the stage $\rho$, the verifier
+  answers with a coin $c$ of arity $k$, and the rest depends on
+  both. A stage $\rho$ gives the prover's side only: types of
+  messages, witnesses and randomness, a distribution on the
+  randomness, a function from a witness and randomness to a
+  message, and a relation on witnesses.
+\end{itemize}
+Binding is by functions of the host logic: in the development the
+continuation of $\pseq{e}{t}{\pi}$ is a function from transcripts to
+terms.
+
+A term is indexed by its directions and by its arity list. The
+arity list of $\psig{e}$ is $2$; that of $\pseq{e}{t}{\pi}$ is $2$
+followed by that of $\pi$; $\pcoin{k}{c}{\pi}$ and
+$\pred{k}{\rho}{a\,c}{\pi}$ put $k$ in front of that of $\pi$;
+$\pfin{A}{\mathit{chk}}$ has the empty list; and a primitive
+declares its own. So the arity list of a term is part of its type,
+and a continuation has the same arity list whatever transcript it
+is applied to.
+
+The shape $\shape{\pi}$ of a term is defined by recursion:
+\begin{align*}
+  \shape{\psig{e}} &= \text{the shape of } \pkg{e} \\
+  \shape{\pseq{e}{t}{\pi}} &=
+     \ssend{a}{\scoin{c}{\ssend{z}{
+       (\mathsf{verify}_e\;a\;c\;z) \mathbin{\&}
+       \shape{\pi[(a, c, z)/t]}}}} \\
+  \shape{\pprim{M}} &= \text{the shape of } M \\
+  \shape{\pfin{A}{\mathit{chk}}} &=
+     \ssend{z{:}A}{\sdone{(\mathit{chk}\;z)}} \\
+  \shape{\pcoin{k}{c}{\pi}} &= \scoin{c}{\shape{\pi}} \\
+  \shape{\pred{k}{\rho}{a\,c}{\pi}} &=
+     \ssend{a}{\scoin{c}{\shape{\pi}}}
+\end{align*}
+where $b \mathbin{\&} S$ is $S$ with every verdict conjoined with
+$b$. The arity $k$ does not appear in the shape. It is a claim about
+extraction, and the typing rules are what justify it.
+
+\subsection{Typing}
+
+The judgement is
+\[
+  \ptypes{\Delta}{\pi}{R}{\ks}
+\]
+read: under the secret variables $\Delta$, the term $\pi$ is a
+proof of knowledge for the proposition $R$ at the arities $\ks$.
+Figure~\ref{fig:pty} gives the rules. For a $\Sigma$-expression $e$
+we write $\sat{e}$ for $(\exists \rho.\, \sem{e}\,\rho) \lor
+\brk{e}$, the conclusion of Theorem~\ref{thm:sty-adequate}.
+
+\begin{figure}
+\begin{mathpar}
+\inferrule[Sig]
+  {\types{\Delta}{e}}
+  {\ptypes{\Delta}{\psig{e}}{\sat{e}}{2}}
+\and
+\inferrule[Prim]
+  { }
+  {\ptypes{\Delta}{\pprim{M}}{R_M}{\ks_M}}
+\and
+\inferrule[Fin]
+  { }
+  {\ptypes{\Delta}{\pfin{A}{\mathit{chk}}}
+     {\exists z.\, \mathit{chk}\;z}{\cdot}}
+\and
+\inferrule[Seq]
+  {\types{\Delta_1}{e} \\
+   \forall t.\;\; \ptypes{\Delta_2}{\pi}{R'(t)}{\ks}}
+  {\ptypes{\Delta_1, \Delta_2}{\pseq{e}{t}{\pi}}
+     {\sat{e} \land \exists t.\, \mathsf{ok}_e(t) \land R'(t)}
+     {2, \ks}}
+\and
+\inferrule[Coin]
+  {\forall c.\;\; \ptypes{\Delta}{\pi}{R'(c)}{\ks} \\
+   1 \le k \\\\
+   \forall c_1, \dots, c_k \text{ pairwise distinct}.\;\;
+     R'(c_1) \land \dots \land R'(c_k) \Rightarrow R}
+  {\ptypes{\Delta}{\pcoin{k}{c}{\pi}}{R}{k, \ks}}
+\and
+\inferrule[Red]
+  {\forall a\, c.\;\; \ptypes{\Delta}{\pi}{R'(a, c)}{\ks} \\
+   1 \le k \\\\
+   \forall a.\; \forall c_1, \dots, c_k \text{ pairwise distinct}.\;\;
+     R'(a, c_1) \land \dots \land R'(a, c_k) \Rightarrow R}
+  {\ptypes{\Delta}{\pred{k}{\rho}{a\,c}{\pi}}{R}{k, \ks}}
+\and
+\inferrule[Sub]
+  {\ptypes{\Delta}{\pi}{R}{\ks} \\ R \Rightarrow R'}
+  {\ptypes{\Delta}{\pi}{R'}{\ks}}
+\end{mathpar}
+\caption{Typing of protocol terms (\rocq{pty}). In \textsc{Seq},
+  $\mathsf{ok}_e(t)$ says that the verifier of $\pkg{e}$ accepts
+  the transcript $t$. \textsc{Seq}, \textsc{Coin} and \textsc{Red}
+  also ask that $\ks$ have one positive arity per coin of the
+  continuation.}
+\label{fig:pty}
+\end{figure}
+
+\textsc{Sig} embeds the judgement of Section~\ref{sec:linear}. In
+\textsc{Seq} the continuation is typed for every transcript $t$, and
+the conclusion keeps the one that was run: the first stage's
+statement holds, and for some accepted transcript of the first
+stage the continuation's proposition holds. Unlike \textsc{Tensor},
+\textsc{Seq} does not ask that $\Delta_1$ and $\Delta_2$ be
+disjoint. Its conclusion is a conjunction of two existential
+statements and does not say that the two stages know a common
+witness, so no sharing is claimed and none needs to be forbidden.
+
+\textsc{Coin} and \textsc{Red} are where arities come from. Their
+last premise is the special soundness of one round, stated as a
+reduction: from the continuation's proposition at $k$ pairwise
+distinct coins, and the same first message, the round's proposition
+follows. A fold round of a compressed protocol has such a premise
+with $k = 3$, and a round that masks a witness has one with $k = 2$
+(Section~\ref{sec:cases}). The premise is a proof obligation in the
+host logic. It is not decided by the rules, so type checking a term
+that uses \textsc{Coin} or \textsc{Red} is not automatic; the rules
+say how the obligations of the rounds combine, and
+Theorem~\ref{thm:adequacy} says what the combination gives.
+\textsc{Prim} is the same idea at a coarser grain: the whole
+obligation is discharged outside the calculus.
+
+\subsection{Honest runs}
+\label{sec:honest}
+
+Completeness needs the prover. A term determines a type $\Tr{\pi}$
+of transcripts, by the same recursion as its shape. It also
+determines, for a list of coins $\vec{c}$, a type
+$\Wit{\pi}{\vec{c}}$ of \emph{witness families}: a witness for
+$\psig{e}$ is a witness of $\pkg{e}$; a witness for
+$\pseq{e}{t}{\pi}$ is a witness $w$ of $\pkg{e}$ together with, for
+each choice $r$ of the first stage's randomness, a witness for the
+continuation at the transcript that $w$, $r$ and the first coin
+produce; and similarly for a reduction stage. A witness for a later
+stage may therefore depend on the randomness of an earlier one,
+which is what a prover that folds or re-randomises its witness
+needs. A family is \emph{valid} when each of its components
+satisfies the relation of its stage. The \emph{honest run}
+$\real{\pi}{\vec{c}}{w}$ is the distribution on $\Tr{\pi}$ obtained
+by sampling each stage's randomness and reading the coins from
+$\vec{c}$.
+
+\subsection{Adequacy}
+
+\begin{theorem}[Adequacy; \rocq{adequacy}]
+\label{thm:adequacy}
+Suppose $\ptypes{\Delta}{\pi}{R}{\ks}$ with $\ks = k_1, \dots, k_n$,
+and let $q = |\F|$.
+\begin{enumerate}
+\item \emph{Completeness.} For every $\vec{c}$ and every valid
+  $w \in \Wit{\pi}{\vec{c}}$, every transcript in the support of
+  $\real{\pi}{\vec{c}}{w}$ is accepted by $\shape{\pi}$.
+\item \emph{Special soundness.} $\shape{\pi}$ is $\ks$-sound for
+  $R$.
+\item \emph{Knowledge error.} If $R$ is false and $k_i \le q$ for
+  every $i$, then every deterministic prover for $\shape{\pi}$ is
+  accepted on at most $q^n - \prod_{i}(q - k_i + 1)$ of the $q^n$
+  coin vectors; that is, with probability at most
+  \[
+    \frac{q^n - \prod_{i=1}^{n}(q - k_i + 1)}{q^n}
+  \]
+  over uniform coins.
+\item \emph{Extraction cost.} Every well-formed $\ks$-tree of
+  $\shape{\pi}$ has exactly $\prod_i k_i$ leaves.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+Part~2 is by induction on the derivation (\rocq{pty\_sound}). For
+\textsc{Sig}, a $2$-tree is two accepting transcripts with distinct
+challenges; special soundness of the package gives a witness of its
+relation, and Theorem~\ref{thm:sty-adequate} turns it into
+$\sat{e}$. For \textsc{Seq}, a tree for the composite is cut in two
+ways (\rocq{pseq\_sound}): truncating it after the first three moves
+gives a $2$-tree of the first stage, and following any one of its
+branches gives an accepted transcript $t$ of the first stage with a
+$\ks$-tree of the continuation at $t$ below it. For \textsc{Coin}
+and \textsc{Red}, the $k$ subtrees below the coin give the
+continuation's proposition at $k$ distinct coins by the induction
+hypothesis, and the rule's premise concludes. Part~3 follows from
+part~2 by a counting argument on shapes
+(\rocq{proto\_knowledge\_error}): if more than $k_i - 1$ coins at
+some node led to subtrees from which the proposition could be
+derived, the node itself would yield $R$. Part~4 is a property of
+well-formed trees (\rocq{dleaves\_eq\_K}). Part~1 is by induction on
+the term (\rocq{preal\_accepts}) and does not use the derivation.
+\end{proof}
+
+Part~1 would hold vacuously of a term whose honest run has empty
+support. It does not: when every primitive and every reduction
+stage of $\pi$ has a non-empty randomness distribution, a valid
+witness family has an honest run, and that run is accepted
+(\rocq{honest\_run\_accepted}). Stages built from
+$\Sigma$-expressions always have one.
+
+\paragraph{What the knowledge error says.}
+Part~3 is a count. A prover is a deterministic strategy, a choice
+of a message at each prover move as a function of the coins so
+far, and the bound is on the number of coin vectors on which the
+verifier accepts it. There is no computational model: the theorem
+does not construct an extractor, bound a running time, or mention
+an adversary's resources. It is the combinatorial core of the
+knowledge-soundness theorem for special-sound multi-round
+protocols~\cite{attema-cramer20}, with the bound read from the type
+of the term. The statement is that a prover for a false $R$ is seldom
+accepted; it is proved for the proposition $R$ of the judgement,
+whatever it is.
+
+\paragraph{Two instances.}
+When every arity is $2$, the bound of part~3 is
+$(q^n - (q-1)^n)/q^n$ and the tree of part~4 has $2^n$ leaves
+(\rocq{kerr\_two}, \rocq{Kprod\_two}). A statement $\phi$ that the
+compiler accepts is a term: $\psig{\ulcorner \phi \urcorner}$ has
+type $\sat{\ulcorner \phi \urcorner}$ at the arity $2$ in the
+context of the variables of $\phi$ (\rocq{pty\_sig\_of\_stmt}), so
+Theorem~\ref{thm:adequacy} gives the knowledge error $1/q$ for
+every statement that passes the check of
+Section~\ref{sec:problem}. Two $\Sigma$-expressions in sequence have
+the arities $2, 2$ (\rocq{pty\_two}). The compressed protocol of
+Section~\ref{sec:cases} has the arities $2, 2, 3, \dots, 3$, and its
+bound and tree size are read off in the same way.

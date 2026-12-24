@@ -1,0 +1,182 @@
+\section{Zero-Knowledge}
+\label{sec:zk}
+
+Theorem~\ref{thm:adequacy} says nothing about what a run reveals,
+and it cannot. This section explains why zero-knowledge is not a
+consequence of typing, gives a second judgement for it, and states
+which terms have it.
+
+\subsection{Typing does not give zero-knowledge}
+
+Two of the six term formers are proofs of knowledge that reveal
+their witness. The honest run of $\pfin{A}{\mathit{chk}}$ at a
+witness $z$ is the point distribution at $z$: the witness is the
+transcript. A fold round of a compressed protocol, written with
+$\pred{3}{\rho}{a\,c}{\pi}$, sends messages computed from the
+witness without any masking, and what follows it is an opening of
+the folded witness. Both are well typed, and both are meant to be
+used: compression is exactly the replacement of a
+zero-knowledge last message by a shorter proof of knowledge of it,
+which is sound because the message was going to be sent in the
+clear anyway~\cite{attema-cramer20}. So a well-typed term may be
+zero-knowledge on all of its witnesses, on some, or on none, and
+the judgement of Figure~\ref{fig:pty} does not distinguish these
+cases.
+
+\subsection{The judgement}
+
+Recall from Section~\ref{sec:honest} the transcripts $\Tr{\pi}$, the
+witness families $\Wit{\pi}{\vec{c}}$ and the honest run
+$\real{\pi}{\vec{c}}{w}$. Let $V$ be a predicate on witness
+families, for each list of coins.
+
+\begin{definition}[\rocq{zk}]
+\label{def:zk}
+A term $\pi$ is \emph{zero-knowledge on} $V$, written $\zk{\pi}{V}$,
+when there is a simulator $\mathsf{sim}$ from lists of coins to
+distributions on $\Tr{\pi}$ such that for every $\vec{c}$ and every
+$w \in \Wit{\pi}{\vec{c}}$ with $V_{\vec{c}}(w)$,
+\[
+  \real{\pi}{\vec{c}}{w} \;\deq\; \mathsf{sim}(\vec{c}).
+\]
+\end{definition}
+
+Here $\deq$ says that the two finite distributions, which the
+development represents as lists of weighted outcomes, are equal up
+to a permutation of the list; it is the notion used in the
+zero-knowledge law of a package (Section~\ref{sec:sigma}).
+The definition is special honest-verifier zero-knowledge, and it is
+perfect. The simulator sees the coins and nothing else; one
+simulator serves every witness in $V$, so the transcript
+distribution is the same for all of them. For a package it is the
+law \rocq{pk\_shvzk} with $V$ the package's relation.
+
+The predicate $V$ is what makes the judgement usable. A compressed
+protocol is zero-knowledge for the witness families that an honest
+prover uses, in which the witness of each fold round is the folding
+of the previous one, and not for an arbitrary valid family, in
+which a fold round might open its commitment in another way. The
+judgement records the class. In the development $\zk{\pi}{V}$ is a
+type whose inhabitants carry the simulator, so that a derivation
+computes one.
+
+\begin{figure}
+\begin{mathpar}
+\inferrule[Z-Sig]
+  { }
+  {\zk{\psig{e}}{\valid{\psig{e}}}}
+\and
+\inferrule[Z-Prim]
+  { }
+  {\zk{\pprim{M}}{\valid{\pprim{M}}}}
+\and
+\inferrule[Z-Seq]
+  {\forall t.\;\; \zk{\pi}{\valid{\pi}}}
+  {\zk{\pseq{e}{t}{\pi}}{\valid{\pseq{e}{t}{\pi}}}}
+\and
+\inferrule[Z-Coin]
+  {\forall c.\;\; \zk{\pi}{V(c)}}
+  {\zk{\pcoin{k}{c}{\pi}}{\{(c{::}\vec{c},\, w) \mid
+     V(c)_{\vec{c}}(w)\}}}
+\and
+\inferrule[Z-Sub]
+  {\zk{\pi}{V} \\ V' \subseteq V}
+  {\zk{\pi}{V'}}
+\and
+\inferrule[Z-Hide]
+  {\forall (w, f) \in V_{c::\vec{c}}.\;\;
+     \bigl(r \leftarrow D_\rho;\; \mathsf{nxt}(w, r, c)\bigr)
+       \;\deq\; D'(c{::}\vec{c}) \\\\
+   \forall (w, f) \in V_{c::\vec{c}}.\; \forall r.\;\;
+     \bigl(u \leftarrow
+        \real{\pi[\rho(w, r)/a]}{\vec{c}}{f(r)};\;
+        (\rho(w, r), c, u)\bigr)
+       \;\deq\; S(c{::}\vec{c},\, \mathsf{nxt}(w, r, c))}
+  {\zk{\pred{k}{\rho}{a\,c}{\pi}}{V}}
+\end{mathpar}
+\caption{Zero-knowledge of protocol terms. $\valid{\pi}$ is the
+  class of valid witness families of $\pi$. In \textsc{Z-Hide},
+  $D_\rho$ is the randomness distribution of the stage $\rho$,
+  $\rho(w, r)$ its message, and a witness family for the stage is a
+  pair of a witness $w$ and a function $f$ from the stage's
+  randomness to a witness family for the rest; the type $W'$, the
+  function $\mathsf{nxt}$ into $W'$, the distributions $D'$ on $W'$
+  and the function $S$ from $W'$ to distributions on transcripts are
+  chosen by the user of the rule.}
+\label{fig:zk}
+\end{figure}
+
+\subsection{The rules}
+
+Figure~\ref{fig:zk} gives the rules. \textsc{Z-Sig} and
+\textsc{Z-Prim} are the zero-knowledge laws of a package and of a
+primitive. \textsc{Z-Seq} composes simulators: the simulator of
+$\pseq{e}{t}{\pi}$ runs the simulator of $\pkg{e}$ and then the
+simulator of the continuation at the simulated transcript. Its
+proof is where witness families earn their definition. In the
+honest run, the continuation's witness is chosen from the first
+stage's randomness $r$; the continuation's simulator does not need
+it; and after it is removed, the first stage's law replaces the
+honest transcript by the simulated one under a continuation that is
+now the same function of the transcript on both sides.
+\textsc{Z-Coin} passes a coin through, and \textsc{Z-Sub} shrinks
+the class.
+
+\textsc{Z-Hide} is the rule for a round that masks. Its two
+premises say that the stage hands on a value, $\mathsf{nxt}(w, r,
+c)$, with two properties. First, over the stage's randomness that
+value has a distribution $D'$ that does not depend on the witness.
+Second, the value determines everything the verifier sees from here
+on: the stage's message together with the honest run of the rest is
+distributed as $S$ applied to the value. Then the stage is
+zero-knowledge on $V$ \emph{whatever the rest is}; the simulator
+samples the value from $D'$ and applies $S$. The rest need not be
+zero-knowledge, and in the intended use it is not: the value is a
+masked witness, uniformly distributed, and the rest is a proof of
+knowledge that reveals it.
+
+The idea of \textsc{Z-Hide} is not new. The \textsf{sigma} library
+of zkSecurity~\cite{zksecurity-sigma} proves, for its sequential
+composition of reductions, that the composite is honest-verifier
+zero-knowledge when only the first reduction is
+(\textsf{compose\_hvzk}). What we add is its place in a calculus: it
+is one rule of a judgement on terms, next to rules for
+$\Sigma$-stages and coins, for continuations that depend on the
+stage's message, and with the class $V$ of witnesses explicit.
+
+\subsection{Which terms are zero-knowledge}
+
+\begin{theorem}[\rocq{prot\_shvzk}]
+\label{thm:shvzk}
+A term built from $\psig{e}$, $\pseq{e}{t}{\pi}$ and $\pprim{M}$
+only is zero-knowledge on all of its valid witness families.
+\end{theorem}
+
+The proof is by induction on the term, using \textsc{Z-Sig},
+\textsc{Z-Seq} and \textsc{Z-Prim}; no typing derivation is needed,
+because the laws of packages and primitives already hold of every
+$\Sigma$-expression (Section~\ref{sec:linear}). In particular every
+compiled statement, typable or not, is zero-knowledge for its own
+relation. That is the other half of the problem of
+Section~\ref{sec:problem}: the unsound statement fails to be a
+proof of what it says and remains perfectly simulable, which is why
+testing does not find it.
+
+For terms that use $\mathsf{fin}$, $\mathsf{coin}$ or
+$\mathsf{red}$ there is no general theorem, and by the remarks that
+open this section there cannot be one. Zero-knowledge is derived
+for each such term with \textsc{Z-Coin}, \textsc{Z-Hide} and
+\textsc{Z-Sub}. Section~\ref{sec:cases} does this for the compressed
+protocol: one use of \textsc{Z-Coin} for its first challenge and
+one of \textsc{Z-Hide} at its masking round, with nothing proved,
+and nothing needed, about the fold rounds below.
+
+\paragraph{Limits.}
+The judgement is for an honest verifier and for perfect
+simulation; statistical and computational variants are not
+treated. The class $V$ and the premises of \textsc{Z-Hide} are
+propositions of the host logic, so, as with \textsc{Coin} and
+\textsc{Red}, deriving the judgement is not automatic. We do not
+prove that $\pfin{A}{\mathit{chk}}$ or a fold round fails to be
+zero-knowledge on a given class; the claim above is that the rules
+do not derive it.

@@ -23,3 +23,24 @@
 \newcommand{\pure}[1]{\mathsf{pure}(#1)}
 \newcommand{\chk}[1]{\mathsf{check}(#1)}
 \newcommand{\todo}[1]{\textcolor{red}{[#1]}}
+% Protocol terms (Section 4).
+\newcommand{\psig}[1]{\mathsf{sig}(#1)}
+\newcommand{\pseq}[3]{#1 \mathbin{;} #2.\, #3}       % e ; t. pi
+\newcommand{\pprim}[1]{\mathsf{prim}(#1)}
+\newcommand{\pfin}[2]{\mathsf{fin}(#1, #2)}
+\newcommand{\pcoin}[3]{\mathsf{coin}_{#1}(#2.\, #3)}
+\newcommand{\pred}[4]{\mathsf{red}_{#1}(#2;\, #3.\, #4)}
+\newcommand{\ptypes}[4]{#1 \vdash #2 : #3 \mid #4}   % Delta |- pi : R | ks
+\newcommand{\ks}{\vec{k}}
+\newcommand{\sat}[1]{\mathsf{sat}(#1)}
+\newcommand{\shape}[1]{\lfloor #1 \rfloor}
+\newcommand{\ssend}[2]{\mathsf{send}\,#1.\,#2}
+\newcommand{\scoin}[2]{\mathsf{coin}\,#1.\,#2}
+\newcommand{\sdone}[1]{\mathsf{done}\,#1}
+\newcommand{\sound}[3]{#1 \text{ is $#2$-sound for } #3}
+\newcommand{\Tr}[1]{\mathsf{Tr}(#1)}
+\newcommand{\Wit}[2]{\mathsf{Wit}_{#2}(#1)}
+\newcommand{\valid}[1]{\mathsf{valid}(#1)}
+\newcommand{\real}[3]{\mathsf{real}_{#2}(#1, #3)}
+\newcommand{\zk}[2]{#1 \;\mathsf{zk}\; #2}
+\newcommand{\deq}{\approx}
