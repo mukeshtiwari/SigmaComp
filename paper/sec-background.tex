@@ -1,0 +1,169 @@
+\section{Background and the Problem}
+\label{sec:background}
+
+Throughout, $\G$ is a group written multiplicatively and $\F$ is a
+finite field with $q$ elements acting on $\G$ by exponentiation, so
+that $\G$ is a vector space over $\F$. The example to keep in mind is
+a group of prime order $q$ with $\F = \mathbb{Z}_q$. Capital letters
+$A, B, C, G, H$ range over group elements, which are public, and
+$x, r$ over field elements, which are secret unless stated otherwise.
+
+\subsection{$\Sigma$-protocols}
+\label{sec:sigma}
+
+A $\Sigma$-protocol for a relation $R$ on witnesses is a three-move
+protocol between a prover, who holds a witness $w$ with $R(w)$, and a
+verifier. The prover sends an \emph{announcement} $a$, the verifier
+replies with a uniformly random \emph{challenge} $c \in \F$, the
+prover sends a \emph{response} $z$, and the verifier accepts or
+rejects the transcript $(a, c, z)$. Schnorr's
+protocol~\cite{schnorr91} for knowledge of $x$ with $H = G^x$ is the
+standard instance: the prover draws $s$ and sends $a = G^s$, responds
+with $z = s + c \cdot x$, and the verifier checks $G^z = a \cdot H^c$.
+
+We work with the following presentation. A \emph{package} $P$
+consists of types of witnesses, announcements, responses and prover
+randomness; a relation $\rel{P}$ on witnesses; functions
+$\mathsf{commit}$, $\mathsf{respond}$, $\mathsf{verify}$ and
+$\mathsf{sim}$; a distribution on the randomness; and proofs of four
+laws.
+\begin{description}
+\item[Completeness.] If $\rel{P}(w)$, then for every randomness $s$
+  and challenge $c$ the honest transcript, with announcement
+  $\mathsf{commit}(w, s)$ and response $\mathsf{respond}(w, s, c)$,
+  is accepted.
+\item[Simulated transcripts are accepted.] For every $s$ and $c$,
+  the pair $(a, z) = \mathsf{sim}(s, c)$ gives an accepted transcript
+  $(a, c, z)$.
+\item[Special soundness.] If $(a, c, z)$ and $(a, c', z')$ are
+  accepted and $c \neq c'$, then there is a witness $w$ with
+  $\rel{P}(w)$.
+\item[Special honest-verifier zero-knowledge.] If $\rel{P}(w)$, then
+  for every challenge $c$ the honest pair of announcement and
+  response and the simulated pair $\mathsf{sim}(s, c)$ have the
+  same distribution, for $s$ drawn from the package's randomness.
+\end{description}
+Three points about this definition matter later. Special soundness
+asserts that a witness exists; it does not provide a function that
+computes one. Zero-knowledge is perfect and is stated on transcripts
+for a fixed challenge. And the simulator uses the same randomness
+type as the prover, which is what lets a disjunction run the
+simulator inside the prover.
+
+\subsection{Statements and their compilation}
+\label{sec:compile}
+
+Following the notation of Camenisch and
+Stadler~\cite{camenisch-stadler97}, the relations of interest are
+Boolean combinations of equations between group elements whose
+exponents are linear in the secrets:
+\[
+  \phi \;::=\; \ell \;\mid\; \phi \band \phi \;\mid\; \phi \bor \phi
+\]
+where a leaf $\ell$ is a finite list of equations, each of the form
+$\prod_i B_i^{\,k_i \cdot x_i} = D$ with public bases $B_i$, public
+scalars $k_i$, a public right-hand side $D$, and secret variables
+$x_i$. A statement $\phi$ denotes a predicate on environments
+$\rho$, which assign a field element to each secret variable: a leaf
+holds in $\rho$ when all its equations do, and $\band$ and $\bor$ are
+conjunction and disjunction. Statements containing no $\bor$ are
+called \emph{pure}.
+
+A compiler turns a statement into a package in three cases.
+\begin{description}
+\item[Leaf.] A list of equations over variables $x_1, \dots, x_n$ is
+  one homomorphism $\F^n \to \G^m$, and the generalised Schnorr
+  protocol proves knowledge of a preimage. The witness is one vector
+  in $\F^n$, so a variable that occurs in several equations of a
+  leaf has one value. A pure statement is compiled as a single leaf,
+  by concatenating its equations.
+\item[Conjunction.] The packages of the two sides are run in
+  parallel on the same challenge. The witness is a pair of the two
+  witnesses.
+\item[Disjunction.] The construction of Cramer, Damg{\aa}rd and
+  Schoenmakers~\cite{cds94}: the prover runs the honest prover on the
+  side it has a witness for and the simulator on the other, with two
+  challenges that sum to the verifier's. The witness is a witness of
+  either side.
+\end{description}
+Both constructions preserve the four laws, for arbitrary packages.
+
+\subsection{The problem: a secret that occurs twice}
+\label{sec:problem}
+
+Consider the statement
+\begin{equation}
+  \label{eq:unsound}
+  C = G^x \;\band\; (H_1 = G^x \,\bor\, H_2 = G^x)
+\end{equation}
+which says that the discrete logarithm of $C$ is also the discrete
+logarithm of $H_1$ or of $H_2$. Statements of this shape arise
+whenever a value that is committed in one place is constrained by a
+disjunction in another.
+
+The conjunction is not pure, so it is compiled by the parallel
+construction, and the witness of the resulting package is a pair: a
+value $x$ for the left side, and for the right side a tag and a value
+$x'$ for the chosen branch. Nothing relates $x$ to $x'$. The relation
+that the package is special-sound for is therefore
+\[
+  (\exists x.\; C = G^x) \;\band\;
+  (\exists x'.\; H_1 = G^{x'} \bor H_2 = G^{x'})
+\]
+which in a cyclic group holds for every $C$, $H_1$ and $H_2$. A prover
+who knows the logarithms of $C$ and of $H_1$ is accepted whether or
+not they are equal. The protocol is complete, special-sound and
+zero-knowledge for a relation that is not the one that was written.
+Nothing in the output indicates this.
+
+We make the failure precise in Section~\ref{sec:linear}: over a
+concrete group, the package compiled from~\eqref{eq:unsound} has a
+witness while no environment satisfies~\eqref{eq:unsound}.
+
+Compilers guard against this with a syntactic check. The one in the
+compiler we build on accepts a conjunction $\phi_1 \band \phi_2$ when
+both sides are pure, or when the two sides mention disjoint sets of
+variables and are themselves accepted; a disjunction is accepted when
+both sides are:
+\begin{align*}
+  \chk{\ell} &= \mathsf{true} \\
+  \chk{\phi_1 \band \phi_2} &=
+    (\pure{\phi_1} \land \pure{\phi_2}) \;\lor\;
+    (\vars{\phi_1} \disj \vars{\phi_2} \land \chk{\phi_1} \land
+     \chk{\phi_2}) \\
+  \chk{\phi_1 \bor \phi_2} &= \chk{\phi_1} \land \chk{\phi_2}
+\end{align*}
+Statement~\eqref{eq:unsound} is rejected: its right side is not pure
+and $x$ occurs on both sides. The check is a recursive function on
+syntax with a soundness proof attached. It does not say why
+disjointness is the right condition, whether it is needed, or what a
+rejected statement should be replaced by.
+
+\subsection{The repair}
+\label{sec:repair}
+
+The standard way to prove a rejected statement is to commit to the
+shared secret. Fix two bases $A$ and $B$ and publish a Pedersen
+commitment~\cite{pedersen91} $K = A^x B^r$. Each occurrence of $x$
+gets its own copy of the variable, and each copy is tied to the
+commitment inside a pure conjunction:
+\begin{equation}
+  \label{eq:repaired}
+  (C = G^{x} \band K = A^{x} B^{r}) \;\band\;
+  \bigl((H_1 = G^{x_1} \band K = A^{x_1} B^{r_1}) \;\bor\;
+        (H_2 = G^{x_2} \band K = A^{x_2} B^{r_2})\bigr)
+\end{equation}
+The two sides of the outer conjunction now mention disjoint
+variables, so the check accepts. A witness of the compiled package
+gives openings $(x, r)$ and $(x_i, r_i)$ of the same $K$. If they
+differ in the first component, then $A^{x - x_i} = B^{r_i - r}$ with
+$x \neq x_i$, and $A$ is a power of $B$ with a known exponent. So
+either the copies agree, and~\eqref{eq:unsound} holds, or the prover
+has exhibited a discrete-logarithm relation between $A$ and $B$.
+
+The repair raises the same questions as the check. In what sense
+does~\eqref{eq:repaired} prove~\eqref{eq:unsound}, a different
+statement over different variables? What is the status of the
+alternative, the relation between $A$ and $B$? The next section
+answers these with a type system in which the check is type
+checking and the repair is a typing rule.

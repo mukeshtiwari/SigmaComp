@@ -1,0 +1,25 @@
+% Notation. One macro per notion, so that a change of notation is a
+% one-line change.
+\newcommand{\rocq}[1]{\textsf{\small #1}}        % a name in the development
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\G}{\mathbb{G}}
+\newcommand{\band}{\wedge}
+\newcommand{\bor}{\vee}
+\newcommand{\tensor}{\otimes}
+\newcommand{\oplusop}{\oplus}
+\newcommand{\share}[3]{#2 \tensor_{#1} #3}       % shared conjunction
+\newcommand{\thr}[2]{\mathsf{thr}_{#1}(#2)}
+\newcommand{\vars}[1]{\mathsf{vars}(#1)}
+\newcommand{\sem}[1]{\llbracket #1 \rrbracket}   % statement of an expression
+\newcommand{\pkg}[1]{\langle #1 \rangle}         % package of an expression
+\newcommand{\brk}[1]{\mathsf{brk}(#1)}
+\newcommand{\rel}[1]{R_{#1}}
+\newcommand{\realises}[4]{#2 \models_{#1} #3 \mid #4}
+\newcommand{\types}[2]{#1 \vdash #2}
+\newcommand{\opens}[4]{#1 \Vdash #2 = \mathsf{com}(#3, #4)}
+\newcommand{\com}[2]{\mathsf{com}(#1, #2)}
+\newcommand{\dl}[2]{\mathsf{dl}(#1, #2)}         % exists d. A = B^d
+\newcommand{\disj}{\mathrel{\#}}
+\newcommand{\pure}[1]{\mathsf{pure}(#1)}
+\newcommand{\chk}[1]{\mathsf{check}(#1)}
+\newcommand{\todo}[1]{\textcolor{red}{[#1]}}

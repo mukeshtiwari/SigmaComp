@@ -1,0 +1,331 @@
+\section{$\Sigma$-Expressions and Linear Contexts}
+\label{sec:linear}
+
+The observation behind the type system is that a secret variable is
+a resource. A conjunction compiled by the parallel construction
+gives each side its own witness, so a variable may be handed to one
+side only. A disjunction proves one side, so both sides may use the
+same variables. This is the discipline of the multiplicative
+conjunction and the additive disjunction of linear
+logic~\cite{girard87}, applied to witnesses.
+
+\subsection{Syntax and meaning}
+
+\emph{$\Sigma$-expressions} are given by
+\[
+  e \;::=\; \ell
+     \;\mid\; e \tensor e
+     \;\mid\; e \oplusop e
+     \;\mid\; \share{K}{e}{e}
+     \;\mid\; \thr{t}{e_1, \dots, e_n}
+\]
+A leaf $\ell$ is a list of equations as in
+Section~\ref{sec:compile}. The expression $\share{K}{e_1}{e_2}$ is a
+conjunction in which one variable of $e_1$ and one of $e_2$ are
+identified; it carries the name $K$ of a public commitment, the names
+of its two bases $A$ and $B$, and the names $x_1, r_1$ and $x_2, r_2$
+of the variables that open $K$ on each side. We leave all but $K$
+implicit when they are clear. The expression
+$\thr{t}{e_1, \dots, e_n}$ asserts at least $t$ of its $n$ children.
+
+An expression has three readings. Its \emph{statement} $\sem{e}$ is
+a predicate on environments:
+\begin{align*}
+  \sem{\ell}\,\rho &\iff \text{every equation of $\ell$ holds in
+                              $\rho$} \\
+  \sem{e_1 \tensor e_2}\,\rho &\iff
+      \sem{e_1}\,\rho \land \sem{e_2}\,\rho \\
+  \sem{e_1 \oplusop e_2}\,\rho &\iff
+      \sem{e_1}\,\rho \lor \sem{e_2}\,\rho \\
+  \sem{\share{K}{e_1}{e_2}}\,\rho &\iff
+      \sem{e_1}\,\rho \land \sem{e_2}\,\rho \land
+      \rho(x_1) = \rho(x_2) \\
+  \sem{\thr{t}{e_1, \dots, e_n}}\,\rho &\iff
+      \text{$\sem{e_i}\,\rho$ holds for at least $t$ indices $i$}
+\end{align*}
+Its \emph{package} $\pkg{e}$ is built by the constructions of
+Section~\ref{sec:compile}: the generalised Schnorr protocol at a
+leaf, the parallel construction at $\tensor$ and at
+$\share{K}{}{}$, the disjunction construction at $\oplusop$, and
+Shamir sharing of the challenge at a threshold. Note that
+$\share{K}{e_1}{e_2}$ and $e_1 \tensor e_2$ have the same package;
+they differ in what is claimed about it. Its \emph{escape}
+$\brk{e}$ is the proposition that for one of the base pairs $(A, B)$
+named by a sharing node of $e$ there is $d$ with $A = B^d$; it is
+false when $e$ has no sharing node.
+
+Both $\tensor$ and $\oplusop$ are interpreted by ordinary
+conjunction and disjunction. Linearity is not in the statement. It
+is in the relation between the statement and the package.
+
+\subsection{What a package proves}
+
+A package is special-sound for its own relation $\rel{P}$, a
+predicate on its own witness type: a vector at a leaf, a pair at a
+conjunction, a tagged witness at a disjunction. The statement
+$\sem{e}$ is a predicate on environments. The two are connected by
+the following notion, in which $\Delta$ is a list of variables, $S$
+a predicate on environments and $B$ a proposition.
+
+\begin{definition}[Realisation]
+\label{def:realises}
+A package $P$ \emph{realises} $S$ over $\Delta$ with escape $B$,
+written $\realises{\Delta}{P}{S}{B}$, when
+\begin{enumerate}
+\item $S$ depends only on $\Delta$: if $\rho$ and $\rho'$ agree on
+  $\Delta$ and $S\,\rho$, then $S\,\rho'$;
+\item if some environment satisfies $S$, then $\rel{P}$ has a
+  witness;
+\item if $\rel{P}$ has a witness, then some environment satisfies
+  $S$, or $B$ holds.
+\end{enumerate}
+\end{definition}
+
+Clause~(2) is what the honest prover needs and clause~(3) is what
+special soundness needs: with the special-soundness law, two
+accepted transcripts with one announcement and distinct challenges
+yield an environment satisfying $S$, or $B$. Realisation speaks of
+the existence of witnesses in both directions. It does not provide a
+translation between environments and package witnesses, and it is
+not a statement about any particular prover.
+
+The package compiled from~\eqref{eq:unsound} shows what can go
+wrong.
+
+\begin{theorem}[The split is necessary; \rocq{unsound\_not\_realised}]
+\label{thm:necessary}
+There is a group and an instance $C, H_1, H_2, G$
+of~\eqref{eq:unsound} such that the package compiled
+from~\eqref{eq:unsound} does not realise its statement, over any
+$\Delta$, with escape $\mathsf{False}$.
+\end{theorem}
+
+The instance is a Schnorr group of small prime order in which the
+logarithm of $C$ differs from those of $H_1$ and $H_2$. The package's
+relation has a witness, the pair of the two unrelated logarithms,
+and no environment satisfies the statement.
+
+\subsection{Typing}
+
+The judgement $\types{\Delta}{e}$ says that $e$ is well typed in the
+context $\Delta$, a list of secret variables. Its rules are in
+Figure~\ref{fig:sty}.
+
+\begin{figure}
+\begin{mathpar}
+\inferrule[Leaf]
+  {\vars{\ell} \subseteq \Delta}
+  {\types{\Delta}{\ell}}
+\and
+\inferrule[Weak]
+  {\types{\Delta}{e} \\ \Delta \subseteq \Delta'}
+  {\types{\Delta'}{e}}
+\and
+\inferrule[Tensor]
+  {\types{\Delta_1}{e_1} \\ \types{\Delta_2}{e_2} \\
+   \Delta_1 \disj \Delta_2}
+  {\types{\Delta_1, \Delta_2}{e_1 \tensor e_2}}
+\and
+\inferrule[Plus]
+  {\types{\Delta}{e_1} \\ \types{\Delta}{e_2}}
+  {\types{\Delta}{e_1 \oplusop e_2}}
+\and
+\inferrule[Share]
+  {\types{\Delta_1}{e_1} \\ \types{\Delta_2}{e_2} \\
+   \Delta_1 \disj \Delta_2 \\\\
+   x_1 \in \Delta_1 \\ x_2 \in \Delta_2 \\
+   \opens{e_1}{K}{x_1}{r_1} \\ \opens{e_2}{K}{x_2}{r_2}}
+  {\types{\Delta_1, \Delta_2}{\share{K}{e_1}{e_2}}}
+\and
+\inferrule[Thr]
+  {\types{\Delta_i}{e_i} \;\; (1 \le i \le n) \\
+   \Delta_i \disj \Delta_j \;\; (i \neq j) \\
+   t \le n \le q - 1}
+  {\types{\Delta_1, \dots, \Delta_n}{\thr{t}{e_1, \dots, e_n}}}
+\end{mathpar}
+\caption{Typing of $\Sigma$-expressions. $\Delta_1 \disj \Delta_2$
+  says the two lists have no variable in common. In \textsc{Leaf},
+  the leaf must also be well formed with respect to the declared
+  secret variables.}
+\label{fig:sty}
+\end{figure}
+
+\textsc{Leaf} lets a leaf use the variables of its context freely:
+within one leaf a variable has one value by construction.
+\textsc{Tensor} splits the context between the two sides.
+\textsc{Plus} gives the whole context to both. \textsc{Weak} makes
+the discipline affine: a context may contain variables that are not
+used. \textsc{Thr} splits the context among the children, like an
+$n$-ary $\tensor$; the bound $n \le q - 1$ is there because each
+child is assigned a distinct nonzero field element as its
+interpolation point.
+
+\textsc{Share} is the only rule that lets two sides of a conjunction
+speak about one secret, and it does so by contraction on a pair of
+variables. Its side condition $\opens{e}{K}{x}{r}$ says that $e$
+forces $K$ to be a commitment to $x$ with randomness $r$:
+\[
+  \opens{e}{K}{x}{r} \quad\text{iff}\quad
+  \text{for every $\rho$, } \sem{e}\,\rho \text{ implies }
+  K = A^{\rho(x)} B^{\rho(r)} .
+\]
+This is a condition on the meaning of $e$, and the rule takes a
+proof of it. It is discharged syntactically in the cases that
+arise: a leaf containing the commitment equation opens $K$; a
+$\tensor$ opens $K$ if either side does; a $\oplusop$ opens $K$ if
+both sides do.
+
+\begin{theorem}[Adequacy for $\Sigma$-expressions;
+  \rocq{sty\_adequate}]
+\label{thm:sty-adequate}
+If $\types{\Delta}{e}$ then
+$\realises{\Delta}{\pkg{e}}{\sem{e}}{\brk{e}}$.
+\end{theorem}
+
+The proof is one induction on the derivation, with one lemma per
+rule. For \textsc{Tensor} the lemma is that realisation is preserved
+by the parallel construction when the contexts are disjoint: two
+environments, one for each side, are glued along $\Delta_1$ into one
+that satisfies both, and clause~(1) of
+Definition~\ref{def:realises} is what makes the glued environment
+work. Theorem~\ref{thm:necessary} shows the hypothesis cannot be
+dropped. For \textsc{Plus} no hypothesis is needed. For
+\textsc{Share} the lemma is contraction:
+
+\begin{lemma}[Contraction; \rocq{realises\_contract}]
+\label{lem:contract}
+Suppose $\realises{\Delta}{P}{S_1 \land S_2}{B}$, with
+$x_1, x_2 \in \Delta$, and suppose $S_1$ forces
+$K = A^{\rho(x_1)} B^{\rho(r_1)}$ and $S_2$ forces
+$K = A^{\rho(x_2)} B^{\rho(r_2)}$. Then
+\[
+  \realises{\Delta}{P}
+    {\;S_1 \land S_2 \land \rho(x_1) = \rho(x_2)\;}
+    {\;B \lor \exists d.\ A = B^d} .
+\]
+\end{lemma}
+
+The package is unchanged. What changes is the statement, which gains
+the equation, and the escape, which gains the discrete-logarithm
+relation. This is the precise sense in which the commitment pays
+for the contraction.
+
+Theorem~\ref{thm:sty-adequate} has the expected consequences for a
+well-typed $e$. If $\sem{e}\,\rho$, there is a package witness whose
+honest transcripts are accepted for every randomness and challenge
+(\rocq{sty\_complete}). The package is special honest-verifier
+zero-knowledge; this holds for every expression, typed or not
+(\rocq{spkg\_shvzk}). And if $q \ge 2$, no environment satisfies
+$\sem{e}$ and $\brk{e}$ is false, then every deterministic prover is
+accepted on at most a $1/q$ fraction of the challenges
+(\rocq{sty\_knowledge\_error}).
+
+\subsection{The check is type checking}
+
+Statements $\phi$ of Section~\ref{sec:compile} embed into
+expressions: a pure statement becomes one leaf, as the compiler
+does, and otherwise $\band$ becomes $\tensor$ and $\bor$ becomes
+$\oplusop$. Write $\ulcorner \phi \urcorner$ for the embedding. It
+preserves the statement, $\sem{\ulcorner \phi \urcorner} = \sem{\phi}$
+(\rocq{of\_stmt\_den}), and the sharing rule is not in its image.
+
+\begin{theorem}[\rocq{of\_stmt\_sty}, \rocq{sty\_of\_stmt}]
+\label{thm:check}
+Let $\phi$ be a well-formed statement. If $\chk{\phi}$ then
+$\types{\vars{\phi}}{\ulcorner \phi \urcorner}$. Conversely, if
+$\types{\Delta}{\ulcorner \phi \urcorner}$ for some $\Delta$, then
+$\chk{\phi}$.
+\end{theorem}
+
+So the compiler's check decides typability on the image of the
+embedding, and the variables of a statement are a principal context
+for it. In particular the embedding of~\eqref{eq:unsound} has no
+derivation in any context (\rocq{unsound\_untypable}). The two
+disjuncts of the check correspond to the two ways a conjunction can
+be typed: as part of a leaf, or by \textsc{Tensor}.
+
+The type system does not come with a compiler of its own.
+
+\begin{theorem}[Agreement; \rocq{spkg\_compile\_agree}]
+\label{thm:agree}
+For every statement $\phi$, the package
+$\pkg{\ulcorner \phi \urcorner}$ and the package produced by the
+existing compiler for $\phi$ have equal carrier types and pointwise
+equal components.
+\end{theorem}
+
+The theorem has no hypothesis on $\phi$: agreement is a fact about
+the constructions, and typing is what says when the result means
+what was written.
+
+\subsection{The repair is contraction}
+
+Statement~\eqref{eq:unsound}, with the commitment $K$ added to both
+sides, is typable by \textsc{Share}
+(\rocq{share\_example\_sty}):
+\[
+  \share{K}{\;(C = G^{x_1},\; K = A^{x_1} B^{r_1})\;}
+           {\;\bigl((H_1 = G^{x_2},\; K = A^{x_2} B^{r_2}) \oplusop
+                    (H_2 = G^{x_2},\; K = A^{x_2} B^{r_2})\bigr)}
+\]
+The left side is a leaf that contains the commitment equation, and
+the right side is a $\oplusop$ whose two leaves both contain it, so
+both side conditions hold. By Theorem~\ref{thm:sty-adequate} its
+package realises the conjunction together with $x_1 = x_2$, with
+escape $\exists d.\ A = B^d$.
+
+For the compiler's own repair, which
+rewrites~\eqref{eq:unsound} to~\eqref{eq:repaired} and applies to
+any statement of the same shape, the same lemma gives the following.
+
+\begin{theorem}[Repair; \rocq{repair\_realises}]
+\label{thm:repair}
+Let $\phi_0$, $\phi_1$, $\phi_2$ be pure statements whose only
+shared variable is $x$, and let $\phi'$ be the repair of
+$\phi_0 \band (\phi_1 \bor \phi_2)$ with a commitment $K$ on bases
+$A$, $B$. Then $\chk{\phi'}$, and the package compiled from $\phi'$
+realises
+\[
+  \phi_0 \band (\phi_1 \bor \phi_2) \;\land\;
+  K = A^{\rho(x)} B^{\rho(r)}
+\]
+over the variables of the original statement together with $r$, with
+escape $\exists d.\ A = B^d$.
+\end{theorem}
+
+The theorem relates the package of the repaired statement to the
+original, rejected statement. It is proved for one shared variable
+and pure $\phi_i$, and it assumes that the variable names introduced
+by the repair are distinct and do not occur in the original
+statement; on a concrete statement this is checked by computation.
+
+The escape is the condition under which the commitment is binding.
+The same proposition, read positively, is the condition under which
+it hides.
+
+\begin{theorem}[Hiding; \rocq{pedersen\_hiding}]
+\label{thm:hiding}
+If $A = B^d$ for some $d$, then for $r$ uniform in $\F$ the
+distribution of $A^x B^r$ is the same for every $x$.
+\end{theorem}
+
+In a cyclic group of prime order such a $d$ always exists, and
+binding rests on the assumption that it cannot be computed. We do
+not formalise that assumption: the escape is a proposition about
+the bases, and the theorems say exactly what follows when it is
+false. Theorem~\ref{thm:hiding} is about the published commitment
+alone. That a run of the repaired protocol, whose responses reuse
+$r$, reveals nothing more about $x$ is the zero-knowledge law of the
+package with $K$ as a public input; we have not combined the two
+into one statement.
+
+\subsection{Threshold}
+
+The rule \textsc{Thr} is justified in the same way as
+\textsc{Tensor}, by a lemma on packages (\rocq{realises\_thresh}):
+if each child's package realises its statement over a context, and
+the contexts are pairwise disjoint, then the threshold package
+realises ``at least $t$ of the statements hold in one environment''.
+Disjointness plays the same role as before, since the environments
+of the satisfied children must be glued. We have shown that it is
+necessary for $\tensor$ and not for the threshold.

@@ -1,0 +1,81 @@
+\documentclass[acmsmall,screen,review,anonymous]{acmart}
+
+\usepackage{mathpartir}
+\usepackage{stmaryrd}
+\usepackage{booktabs}
+
+\input{macros}
+
+\setcopyright{none}
+\acmJournal{PACMPL}
+\acmVolume{1}
+\acmNumber{POPL}
+\acmArticle{1}
+\acmYear{2028}
+\acmMonth{1}
+\acmDOI{}
+
+\begin{document}
+
+\title{A Type System for Composing $\Sigma$-Protocols}
+
+\author{Anonymous Author(s)}
+\affiliation{\institution{Anonymous Institution}\country{}}
+
+\begin{abstract}
+% Draft, from the approved thesis paragraph (HANDOFF.md 11c.1).
+Compilers for $\Sigma$-protocols take a Boolean statement over secret
+variables and produce a three-move proof. When one secret occurs in
+two places, the standard constructions are sound only under a side
+condition that compilers check ad hoc; when it fails, the proof
+system is unsound and nothing reports an error. We show that this
+side condition is typability in a type system with linear contexts
+of witness variables, that it is necessary, and that the standard
+repair, committing to the shared secret, is a contraction rule. The
+same judgement is indexed by a list of arities, one per verifier
+coin, so that one adequacy theorem gives completeness, special
+soundness, a numeric knowledge error and the size of the extraction
+tree for every well-typed term, including multi-round ones.
+Zero-knowledge is a second judgement, because well-typed terms need
+not be zero-knowledge. Everything is mechanised in Rocq, without
+axioms.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+\label{sec:intro}
+\todo{To write. Outline 11c.3, item 1.}
+
+\input{sec-background}
+\input{sec-linear}
+
+\section{Protocol Terms and Adequacy}
+\label{sec:terms}
+\todo{To write. Outline 11c.3, item 4.}
+
+\section{Zero-Knowledge}
+\label{sec:zk}
+\todo{To write. Outline 11c.3, item 5. Cite zkSecurity's
+\textsf{compose\_hvzk} where the mask rule is introduced.}
+
+\section{Case Studies}
+\label{sec:cases}
+\todo{To write. Outline 11c.3, item 6.}
+
+\section{Mechanisation}
+\label{sec:mech}
+\todo{To write. Outline 11c.3, item 7.}
+
+\section{Related Work}
+\label{sec:related}
+\todo{To write, from RELATED.md.}
+
+\section{Limitations and Future Work}
+\label{sec:limits}
+\todo{To write, from THEOREMS.md section 6.}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{refs}
+
+\end{document}
