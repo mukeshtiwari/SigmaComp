@@ -67,14 +67,16 @@ Import ListNotations.
     PivotTerm.mask_vec), and the first message and the whole fold
     run are functions of it (mask_msg_determined).  The fold rounds
     are not zero-knowledge and are not claimed to be.
+  - pivot_shape (T7.15): after erasure, the shape of pivot_term' and
+    PivotTyped.pivot_proto are related by Calculus.peq — the same
+    moves and coins, continuations equal pointwise (fold_shape for
+    the fold rounds).  Leibniz equality is not claimed; it would
+    need function extensionality.
 
   Not proved:
   - zero-knowledge for witnesses other than the honest one: a
     different valid opening at a fold round gives different
     messages.
-  - that pshape pivot_term' and PivotTyped.pivot_proto are equal
-    (T7.15); they are the same up to pointwise equality of
-    continuations, which is not stated.
   - the stage premises are proofs handed to the rules; nothing is
     decided syntactically.
 *)
@@ -707,5 +709,32 @@ Section PivotDerived.
     zkC pivot_term' (fun cs w => Vhon (hd zero cs) (tl cs) w) :=
     zk_coin lf Hlfn Hnd Hall privs genv penv 2 pivot_inner' Vhon
       zk_inner.
+
+  (* ---------------- T7.15: the shape is the primitive's ---------- *)
+
+  Lemma fold_shape :
+    ∀ (m : nat) (s : cstateF),
+    peq _
+      (erase lf (pshape lf Hlfn Hnd Hall privs genv penv (fold_term m s)))
+      (erase lf (fold_proto cstepF cbaseF (repeat 3 m) s)).
+  Proof.
+    induction m as [|m ih]; intros s; cbn.
+    + apply peq_send; intros z; apply peq_done.
+    + apply peq_send; intros ab; apply peq_coin; intros c.
+      exact (ih (cstepF s ab c)).
+  Qed.
+
+  (* the derived term and PivotTyped.pivot_proto are the same public-
+     coin protocol, up to pointwise-equal continuations *)
+  Theorem pivot_shape :
+    peq _
+      (erase lf (pshape lf Hlfn Hnd Hall privs genv penv pivot_term'))
+      (erase lf
+        (@pivot_proto F zero add mul G gid gop gpow Gdec gs k ls P y)).
+  Proof.
+    cbn; apply peq_coin; intros c; apply peq_send; intros A.
+    apply peq_coin; intros ch.
+    exact (fold_shape μ (mstepF (stateF c) A ch)).
+  Qed.
 
 End PivotDerived.

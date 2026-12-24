@@ -155,6 +155,7 @@ Derived by the typing rules, stage by stage (`Typed/PivotDerived.v`):
 | The honest witness is valid; honest runs are accepted; one exists | `hon_valid`, `pivot_complete'`, `pivot_run_accepted` |
 | Zero-knowledge on the honest witness, by the mask rule | `zk_pivot'` |
 | In closed form: acceptance probability at most `(q^(μ+2) − (q−1)²(q−2)^μ) / q^(μ+2)` (needs `3 ≤ q`, `no_relation (gs ++ [k])`, no `z` with `r1_holds`); a well-formed tree has `4·3^μ` leaves | `pivot_knowledge_error'`, `pivot_cost'` |
+| After erasure, the derived term's shape and the primitive `pivot_proto` are the same protocol up to pointwise-equal continuations (`peq`); not Leibniz equality | `pivot_shape` |
 
 Stage premises used: `cbase_sound`, `cstep_sound`, `mask_extract`
 (`GeneralisedSigma/CompressedProtocol.v`), `pivot_sound`
@@ -236,8 +237,6 @@ The paper must not claim any of the following.
 
 - `pkg_ext` compares packages across type equalities, not by `=`,
   and is not shown symmetric.
-- The derived pivot's shape and `PivotTyped.pivot_proto` are not
-  shown equal (they agree up to pointwise equality of continuations).
 - No relation between `pkg_thresh` and the DSL's monotone threshold
   expansion, nor with `Threshold.thresh_verify` (the wire formats
   differ).
