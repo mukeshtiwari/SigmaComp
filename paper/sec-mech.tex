@@ -1,0 +1,109 @@
+\section{Mechanisation}
+\label{sec:mech}
+
+Everything stated in Sections~\ref{sec:linear} to~\ref{sec:cases} is
+proved in \rocq{Rocq}; each theorem above carries the name of its
+formal statement. This section says how the development is
+organised, what it assumes, and which choices of representation
+shaped the proofs.
+
+\paragraph{Size and structure.}
+The calculus is 28 files and about 9{,}300 lines
+(Table~\ref{tab:size}). It sits on an existing development of about
+39{,}000 lines that it uses and does not modify: algebra and finite
+probability, the compiler of Section~\ref{sec:compile} with its
+correctness proofs, and a library on multi-round special soundness
+and compressed protocols, from which the one-round lemmas of
+Section~\ref{sec:pivot} and the counting argument behind
+Theorem~\ref{thm:adequacy}(3) are taken. The files of the calculus
+are layered as the paper is: packages and their rules first, then
+realisation and linear contexts, then the syntax of
+$\Sigma$-expressions, then protocol terms. Each layer is stated for
+arbitrary packages before it is instantiated, so the rules for
+$\tensor$, $\oplusop$ and thresholds are theorems about any two
+packages and not about the compiler's output.
+
+\begin{table}
+\caption{The calculus, by group of files. Lines include comments.}
+\label{tab:size}
+\begin{tabular}{lr}
+\toprule
+Content & Lines \\
+\midrule
+Shapes, packages, trees of runs, knowledge error & 867 \\
+Rules on packages: and, or, sequencing, rewinding, threshold & 2{,}191 \\
+Compiled statements as packages; agreement with the compiler & 786 \\
+Realisation, linear contexts, contraction, repair, hiding & 1{,}525 \\
+$\Sigma$-expressions: syntax, typing, adequacy, examples & 1{,}112 \\
+Protocol terms: typing, adequacy, zero-knowledge & 1{,}075 \\
+The compressed pivot: primitive, term, derivation & 1{,}654 \\
+Enumeration of a prime field & 81 \\
+\midrule
+Total & 9{,}291 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Assumptions.}
+The development declares no axiom or parameter and contains no
+admitted proof. For every theorem cited in this paper except those
+about the ballot disjunction, \rocq{Print Assumptions} reports that
+the theorem is closed under the global context; in particular none
+of them uses function extensionality, proof irrelevance or
+classical logic. (One rewriting instance in the probability library
+we build on is proved with function extensionality. No theorem
+cited here depends on it.) The
+theorems about the ballot disjunction are stated over a concrete
+2048-bit group whose primality certificates are checked with
+machine integers, and they inherit the standard library's axioms
+for primitive 63-bit integer arithmetic and nothing else.
+
+The hypotheses of the theorems are section variables and are
+visible in each statement: a field and a group with decidable
+equality, the group a vector space over the field; a list that
+enumerates the field without repetition; and distinct names for the
+declared secret variables.
+
+\paragraph{Distributions.}
+A finite distribution is a list of outcomes with rational weights,
+with the usual monadic operations, and two distributions are
+equivalent when one list is a permutation of the other. This is
+finer than equality of the measures they denote: it distinguishes
+a list from the same list with two entries for one outcome merged.
+All zero-knowledge statements in the paper are in this finer sense,
+which is the stronger claim. The price is that a simulation proof
+must exhibit a bijection on randomness, not merely an equality of
+probabilities; the proofs for packages, for \textsc{Z-Hide} at the
+pivot's masking round and for Theorem~\ref{thm:hiding} all have this
+form. The benefit is that equivalence is preserved by sequencing
+with an arbitrary continuation by a lemma about lists, with no
+measure theory, and that is the lemma on which \textsc{Z-Seq} and
+\textsc{Z-Hide} rest.
+
+\paragraph{Dependent indices.}
+Terms are an inductive family indexed by a list of directions and a
+list of arities, with continuations as functions. This is what
+makes the arity list part of a term's type, and it makes ill-formed
+protocols unrepresentable: a term cannot have a coin without an
+arity or continue differently typed after different transcripts.
+It has two costs. First, the types of transcripts, witness
+families and trees are defined by recursion on terms or shapes and
+depend on earlier values, so statements about them need care with
+dependent pairs. Second, with functions as binders two terms that
+describe the same protocol need not be equal without function
+extensionality. We did not assume it. Where two shapes must be
+compared, as for the two presentations of the pivot, we use an
+inductively defined relation that asks continuations to agree at
+every argument, and show that soundness is invariant under it
+(\rocq{peq\_sound}).
+
+\paragraph{Propositions, not extractors.}
+Soundness is stated with a proposition $R$ and not with an
+extractor function. This is the choice that lets one judgement
+cover a relation with a witness, a conditional statement such as
+that of Theorem~\ref{thm:pivot}, and a disjunction with an escape,
+and it keeps the rules \textsc{Coin} and \textsc{Red} to a single
+premise each. Its consequence is stated in
+Section~\ref{sec:limits}: the development proves that witnesses
+exist and counts the runs an extractor would need, and it does not
+contain an extractor that one could run.

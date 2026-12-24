@@ -1,0 +1,137 @@
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Verified compilers for $\Sigma$-protocols.}
+The nearest prior system is ZKCrypt~\cite{zkcrypt12}, which follows
+the certifying compiler of the CACE project~\cite{cace10}. ZKCrypt
+verifies in CertiCrypt, once and for all, that the reference
+implementation of a goal is complete, honest-verifier
+zero-knowledge and special sound, for goals that are arbitrarily
+nested conjunctions and disjunctions of pre-image proofs under
+group homomorphisms. It covers ground that we do not: groups of
+hidden order, interval claims, statistical zero-knowledge, and a
+checked path from the reference implementation to an optimised
+one. The difference that matters here is in the shape of
+witnesses. In ZKCrypt's verified layer the witness of a conjunction
+is a pair and that of a disjunction is a sum, so goals are trees
+with a separate witness at each leaf, and a secret used in several
+equations is handled inside one leaf, as one homomorphism on one
+pre-image. A secret named in two sub-goals of a Boolean composition
+is therefore not expressible in that layer, and the question of
+this paper does not arise in it. (Our reading rests on the goal
+type and the theorems of the paper; the input language above the
+verified layer may accept more.) In our setting variables are named
+and may recur across connectives, which is what the compiler we
+study accepts and what the notation of Camenisch and
+Stadler~\cite{camenisch-stadler97} suggests to its users; the
+contribution is to say when recurrence is sound. ZKCrypt is also
+limited to three moves.
+
+ZKPDL~\cite{zkpdl10} and later libraries give description languages
+and interpreters for the same fragment without mechanised proofs.
+The linear-relation view of leaves goes back to
+Maurer~\cite{maurer09}, and the disjunction and threshold
+constructions to Cramer, Damg{\aa}rd and Schoenmakers~\cite{cds94}.
+
+\paragraph{Mechanised $\Sigma$-protocols.}
+Barthe et al.~\cite{barthe-sigma10} formalise $\Sigma$-protocols
+and their conjunction and disjunction in CertiCrypt; Butler et
+al.~\cite{butler-crypthol21} do so in CryptHOL, with commitment
+schemes built from them; SSProve~\cite{ssprove23} proves Schnorr's
+protocol secure with concrete bounds; and Firsov and
+Unruh~\cite{firsov-unruh23} develop zero-knowledge in EasyCrypt,
+including rewinding and malicious verifiers. These developments are
+stronger than ours in their model of computation: they have a
+probabilistic programming language, adversaries, and in the last
+case computational notions and verifiers that deviate. We have
+none of these (Section~\ref{sec:limits}). What they do not have is
+the object of this paper: composition is a lemma about a record in
+each of them, applied by hand, with no judgement that says which
+compositions of named statements are sound and no treatment of
+arity lists.
+
+\paragraph{Multi-round special soundness and reductions.}
+The cryptography of Sections~\ref{sec:terms} and~\ref{sec:cases} is
+not ours. $(k_1, \dots, k_n)$-special soundness, its knowledge
+error, and the compressed pivot are due to Attema, Cramer and
+co-authors~\cite{attema-cramer20,ack21,attema-thesis23}. The rule
+\textsc{Red} says, in content, that a $k$-special-sound reduction
+composed with a protocol for the reduced relation is special sound
+at the concatenated arities, which is known.
+
+Kothapalli and Parno's reductions of
+knowledge~\cite{kothapalli-parno23} are the closest theory in
+spirit: a compositional account with sequential and parallel
+composition operators on relations. Theirs is extractor-based and
+asymptotic, where ours is tree-based with a numeric error and tree
+size read from a type; they do not treat zero-knowledge or
+disjunction. They also make an objection that applies to us. Tree
+special soundness composes into one global tree, so sequencing
+independent sub-arguments multiplies tree sizes, where their
+parallel composition does not. Our \textsc{Seq} and \textsc{Red}
+have exactly this behaviour, and we do not claim that the calculus
+subsumes reductions of knowledge.
+
+\paragraph{Mechanised multi-round arguments.}
+Two Lean developments are close to Sections~\ref{sec:terms}
+to~\ref{sec:cases}. ArkLib~\cite{arklib} formalises interactive
+oracle reductions with sequential composition and concrete
+soundness errors, for sum-check, FRI and related protocols; it has
+no $\Sigma$-protocols or disjunction, and composition of
+zero-knowledge is listed as future work. The \textsf{sigma} library
+of zkSecurity~\cite{zksecurity-sigma} is closer still. It defines
+reductions between relations in the compressed-$\Sigma$ style and
+proves composition theorems for completeness, for special soundness
+with concatenated arities, and for honest-verifier zero-knowledge
+where only the first reduction need be zero-knowledge; it verifies
+a generalised Bulletproofs protocol with them, including a
+special-sound fold. So neither the composition of multi-round
+special soundness nor the mask rule is mechanised here for the
+first time, and we do not claim either. What we found in neither
+development: the Boolean connectives and a witness shared across
+them; a syntax with a typing judgement and one adequacy theorem in
+place of lemmas applied by hand; and the knowledge error and tree
+size as numbers derived from the arities. Both projects are active
+and these statements describe them as of December 2026.
+Table~\ref{tab:related} summarises the comparison.
+
+\begin{table}
+\caption{Comparison with the closest work. ``Shared'' means a
+  secret named in several sub-statements of a Boolean composition.
+  ``Rounds'' means more than three moves. ``Error'' means a numeric knowledge error carried through
+  composition. Entries describe what the cited source verifies or
+  proves.}
+\label{tab:related}
+\begin{tabular}{lcccccc}
+\toprule
+ & And/or & Shared & Rounds & Error & ZK comp. & Mech. \\
+\midrule
+ZKCrypt~\cite{zkcrypt12} & yes & no & no & no & yes & yes \\
+Kothapalli--Parno~\cite{kothapalli-parno23} &
+  no & no & yes & no & no & no \\
+ArkLib~\cite{arklib} & no & no & yes & soundness & no & yes \\
+zkSecurity~\cite{zksecurity-sigma} &
+  no & no & yes & no & yes & yes \\
+This paper & yes & yes & yes & yes & yes & yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Types for zero-knowledge and for protocols.}
+Backes, Hri\c{t}cu and Maffei~\cite{bhm08} type programs that
+\emph{use} zero-knowledge proofs, which are an ideal primitive of a
+symbolic model. Here the object that is typed is the proof system,
+and adequacy is about its completeness, extraction and simulation.
+IPDL~\cite{ipdl23} is a core calculus, mechanised in Coq, for
+equational proofs of observational equivalence between
+message-passing protocols; it shares the genre and has a different
+target.
+
+Session types~\cite{honda93} and their reading as linear
+propositions~\cite{caires-pfenning10} use linearity for channel
+endpoints. The index of our shapes, a list of directions, plays the
+part of a very simple session type. But the linear resource in this
+paper is the witness variable: $\tensor$ splits the secrets,
+$\oplusop$ shares them, and contraction is available at the price
+of a commitment and a discrete-logarithm escape. We are not aware
+of earlier work that uses linearity for witnesses in this way.

@@ -1,0 +1,131 @@
+\section{Introduction}
+\label{sec:intro}
+
+A $\Sigma$-protocol is a three-move proof that the prover knows a
+secret satisfying a public relation~\cite{schnorr91}.
+$\Sigma$-protocols are rarely written one at a time. Anonymous
+credentials, electronic voting and confidential transactions state
+what must be proved as a Boolean formula over named secrets,
+\[
+  \mathit{PK}\{(x) :\; C = G^x \;\band\;
+     (H_1 = G^x \bor H_2 = G^x)\},
+\]
+in the notation of Camenisch and
+Stadler~\cite{camenisch-stadler97}, and rely on standard
+constructions to turn the formula into a protocol: run two proofs
+in parallel for a conjunction, and let the prover simulate one side
+for a disjunction~\cite{cds94}. Compilers automate this, and
+verified compilers prove that the constructions preserve
+completeness, special soundness and
+zero-knowledge~\cite{cace10,zkcrypt12}.
+
+There is a gap between the formula and the protocol, and it is in
+the names. The formula above uses $x$ three times and means one
+value. The parallel construction gives each conjunct its own
+witness, and nothing in it relates the $x$ of the first conjunct to
+the $x$ inside the disjunction. The compiled protocol is complete,
+special sound and zero-knowledge, for the relation in which the two
+occurrences are quantified separately. That relation can be
+trivially true: a prover who knows a logarithm of each public value
+is accepted whether or not they are equal. No property of the
+protocol fails, no test fails, and the proof system is unsound for
+the statement its user wrote.
+
+Implementers know this, and compilers carry a check: roughly, the
+two sides of a conjunction must not share a variable unless neither
+contains a disjunction. A statement that fails the check is
+rewritten by committing to the shared secret and proving on each
+side that the commitment opens to it. The check is a recursive
+function with a soundness proof attached, and the rewriting is a
+program transformation. Neither explains why disjointness is the
+right condition, whether it is necessary, or in what sense the
+rewritten statement is the original one.
+
+\paragraph{This paper.}
+We show that the check is a type system, and a familiar one. A
+secret variable is a resource. Conjunction, compiled in parallel,
+is multiplicative: it splits the secrets between its two sides.
+Disjunction is additive: both sides may use all of them, because
+only one side is proved. The compiler's check is typability in the
+resulting system of linear contexts~\cite{girard87}, and the repair
+by commitment is the contraction rule, which the system admits at a
+price: a published commitment, and a conclusion that holds unless
+the commitment's two bases are related.
+
+The same discipline extends beyond three moves. Compressed and
+folding protocols replace the last message of a $\Sigma$-protocol
+by further rounds, and their soundness is $(k_1, \dots,
+k_n)$-special soundness, with one arity $k_i$ per verifier
+coin~\cite{attema-cramer20}. We give protocol terms whose type
+carries the arity list, so that the security parameters of a
+composite are computed by its typing derivation.
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item \emph{Linear contexts for witnesses}
+  (Section~\ref{sec:linear}). We define $\Sigma$-expressions with a
+  tensor, a sum, a shared tensor and a threshold, a judgement
+  $\types{\Delta}{e}$, and a semantic notion, \emph{realisation},
+  that says when a protocol proves a statement over named secrets
+  up to an escape proposition. Typable expressions are realised by
+  their protocols (Theorem~\ref{thm:sty-adequate}). On compiled
+  statements typability is exactly the compiler's check
+  (Theorem~\ref{thm:check}), and the protocols are the compiler's,
+  component by component (Theorem~\ref{thm:agree}). The split of
+  the context at a conjunction is necessary: the unsound statement
+  above has no derivation, and its protocol does not realise it
+  (Theorem~\ref{thm:necessary}). The repair is sound as an instance
+  of contraction (Lemma~\ref{lem:contract},
+  Theorem~\ref{thm:repair}), and the commitment it publishes hides
+  the secret (Theorem~\ref{thm:hiding}).
+\item \emph{One judgement for multi-round protocols}
+  (Section~\ref{sec:terms}). Protocol terms are indexed by an arity
+  list, and a single adequacy theorem
+  (Theorem~\ref{thm:adequacy}) gives, for every derivable
+  judgement: completeness; special soundness at the arity list; a
+  bound $(q^n - \prod_i (q - k_i + 1))/q^n$ on the acceptance
+  probability of any prover for a false statement; and the number
+  $\prod_i k_i$ of runs in an extraction tree.
+\item \emph{Zero-knowledge as a second judgement}
+  (Section~\ref{sec:zk}). Well-typed terms need not be
+  zero-knowledge, and compressed protocols are built from parts
+  that are not. We give a judgement indexed by a class of witnesses,
+  with a rule for a round that masks what follows it.
+\item \emph{Case studies} (Section~\ref{sec:cases}). The compressed
+  pivot of Attema and Cramer is typed at the arities $2, 2, 3,
+  \dots, 3$ from four lemmas, one per kind of round; its knowledge
+  error, extraction cost and zero-knowledge are read off the two
+  derivations. Shorter studies cover the repaired statement, an
+  inequality proof, a ballot disjunction and a threshold.
+\item \emph{Mechanisation} (Section~\ref{sec:mech}). All of the
+  above is proved in Rocq, on top of an existing verified compiler
+  which is used unchanged. The theorems of the calculus depend on
+  no axiom.
+\end{itemize}
+
+\paragraph{What is and is not new.}
+The cryptographic facts are known: the constructions, special
+soundness at an arity list and its knowledge error, the compressed
+pivot, and the observation that a masking round makes what follows
+it zero-knowledge, which has also been mechanised
+before~\cite{zksecurity-sigma}. Composition of multi-round special
+soundness has been mechanised before as well. Our contribution is
+the type-theoretic account: that the side condition on shared
+secrets is linearity, that it is necessary and that its repair is
+contraction; and that the Boolean connectives, sharing and
+multi-round reductions are rules of one system with one adequacy
+theorem, from which numeric bounds follow by computation on types.
+To our knowledge, a secret shared across the connectives of a
+statement has not been treated in a mechanised account of
+$\Sigma$-protocol composition (Section~\ref{sec:related}).
+
+\paragraph{Scope.}
+The calculus is a typed syntax with a denotation, not a language
+with a reduction semantics. Soundness is combinatorial: provers are
+deterministic strategies, the knowledge error counts coin vectors,
+and conclusions are propositions such as ``a witness exists, or the
+two bases are related''; no extractor is run and no hardness
+assumption is formalised. Zero-knowledge is perfect and for honest
+verifiers. Outside compiled statements, some premises of the rules
+are proof obligations and type checking is not automatic.
+Section~\ref{sec:limits} gives the full list.

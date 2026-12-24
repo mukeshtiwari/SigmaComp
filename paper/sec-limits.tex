@@ -1,0 +1,80 @@
+\section{Limitations and Future Work}
+\label{sec:limits}
+
+We list what the development does not establish, since several of
+these are things the word ``calculus'' or the word ``sound'' might
+be taken to promise.
+
+\paragraph{No dynamics.}
+The calculus is a typed syntax with a denotation. There is no
+reduction relation on terms, and so no subject reduction or
+progress theorem. Adequacy relates a derivation to the shape,
+prover and simulator that the term denotes.
+
+\paragraph{Type checking is decidable for statements only.}
+For compiled statements, typability is decided by the compiler's
+check (Theorem~\ref{thm:check}). Beyond them it is not: the side
+condition of \textsc{Share}, the round premises of \textsc{Coin}
+and \textsc{Red}, the implication of \textsc{Sub} and both premises
+of \textsc{Z-Hide} are propositions of the host logic, supplied as
+proofs. We do not define a syntactic class of reduction stages for
+which they could be decided. Doing so for the stages of compressed
+protocols, where the premises are identities between polynomials in
+the coins, seems the most useful next step.
+
+\paragraph{No computational model.}
+The prover is a deterministic strategy with no bound on its
+resources, and the knowledge error is a count of coin vectors.
+Soundness conclusions are propositions: that a witness exists, or
+that the generators satisfy a relation. No extractor is defined as
+a function, no running time is bounded, and no hardness assumption
+or reduction to one is formalised; ``unless the bases are related''
+is a disjunct in a conclusion and nothing more. Connecting the
+judgement to a framework with adversaries and probabilistic
+programs~\cite{ssprove23,firsov-unruh23} would turn the escape
+propositions into advantage terms.
+
+\paragraph{Honest verifiers, perfect simulation.}
+Zero-knowledge is special, honest-verifier and perfect, for fixed
+coins. Nothing is proved about verifiers that deviate, or about
+statistical or computational simulation. For the compressed pivot
+it is proved for honest witness families only.
+
+\paragraph{The repair hides, in two separate statements.}
+We prove that the repaired statement is sound
+(Theorem~\ref{thm:repair}), that the commitment it publishes hides
+the shared secret (Theorem~\ref{thm:hiding}), and that its protocol
+is simulable with the commitment as a public input. We do not
+combine the last two into one statement about a full run in which
+the commitment is sampled. The repair theorem is for one shared
+variable and branches without nested connectives, and it assumes
+that the names the repair introduces are distinct.
+
+\paragraph{One global tree.}
+\textsc{Seq} and \textsc{Red} concatenate arity lists, so the
+extraction tree of a composite is the product of the trees of its
+parts even when the parts are independent. This is the objection of
+Kothapalli and Parno~\cite{kothapalli-parno23} to tree special
+soundness as a basis for composition, and a parallel composition in
+their sense is not among our term formers. Also, nothing can be
+sequenced after a primitive, and sequencing of $\Sigma$-stages is
+itself primitive, not derived from reduction stages.
+
+\paragraph{Thresholds.}
+A threshold node has at most $q - 1$ children, because the
+interpolation points are the non-zero field elements in a fixed
+order, and its relation asks for witnesses of exactly $t$ children.
+Disjointness of contexts is shown necessary for $\tensor$
+(Theorem~\ref{thm:necessary}) and not for thresholds. The package
+of a threshold node is not related to the compiler's expansion of
+thresholds, whose wire format differs.
+
+\paragraph{Outside the calculus.}
+The Fiat--Shamir transformation, extracted code and its performance
+are not covered. The necessity theorem is proved over one small
+concrete group, which suffices for a counterexample. The
+knowledge-error bound instantiated at the ballot disjunction is
+vacuous for that statement, because every element of a cyclic group
+has a discrete logarithm and the hypothesis that the statement is
+false cannot hold; the bound has content for statements, such as
+equality of discrete logarithms, that can be false.
