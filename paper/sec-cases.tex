@@ -1,0 +1,292 @@
+\section{Case Studies}
+\label{sec:cases}
+
+The main case study is a compressed $\Sigma$-protocol with
+logarithmically many rounds, whose rounds have different arities.
+We derive its judgement round by round and read its soundness,
+knowledge error, extraction cost and zero-knowledge off the
+derivation. The remaining case studies are three-move protocols and
+are shorter. Table~\ref{tab:cases} collects them.
+
+\subsection{The compressed pivot}
+\label{sec:pivot}
+
+\paragraph{The protocol.}
+The pivot of compressed $\Sigma$-protocol
+theory~\cite{attema-cramer20} proves that a committed vector
+satisfies a linear constraint. Fix generators
+$g_1, \dots, g_n, k \in \G$ and a linear form $L$ on $\F^n$. The
+statement is a pair $(P, y)$, and the relation is
+\[
+  R_1(z) \iff g^z = P \;\land\; L(z) = y,
+\]
+where $g^z = \prod_i g_i^{z_i}$. The protocol has three phases. We
+write a \emph{state} for a tuple $s$ of generators, an auxiliary
+generator, a linear form and a target, and say that $z$
+\emph{opens} $s$ when
+$g_s^{\,z} \cdot k_s^{\,L_s(z)} = T_s$; we write
+$\mathsf{open}(s)$ for the proposition that some $z$ of the right
+length does.
+\begin{enumerate}
+\item \emph{Reduction.} The verifier sends $c$. The two equations
+  of $R_1$ become one: the state $s_c$ has the form $c \cdot L$ and
+  the target $P \cdot k^{c\,y}$, and is padded to dimension
+  $N = 2^\mu$, where $\mu = \lceil \log_2 n \rceil$.
+\item \emph{Masking.} The prover sends a commitment $A$ to a
+  uniform mask $r \in \F^N$; the verifier sends $c'$. A standard
+  $\Sigma$-protocol would now send $z' = r + c' z$. Instead the
+  state becomes $s' = s_c[T := A \cdot T^{c'}]$, which $z'$ opens.
+\item \emph{Folding.} For $\mu$ rounds, the prover sends two group
+  elements computed from its current opening; the verifier sends a
+  coin; and the state and the opening are folded to half their
+  dimension. At the end the prover sends the opening, a single
+  field element, and the verifier checks it.
+\end{enumerate}
+The protocol has $\mu + 2$ coins and sends $2\mu + 1$ group
+elements and one field element, instead of the $n$ field elements
+of the uncompressed proof.
+
+\paragraph{The term.}
+As a term of Section~\ref{sec:terms} the protocol is
+\begin{align*}
+  \mathsf{pivot} &= \pcoin{2}{c}{\;
+      \pred{2}{\mathsf{mask}_{s_c}}{A\,c'}{\;
+        \mathsf{fold}_\mu(s_c[T := A \cdot T^{c'}])}} \\
+  \mathsf{fold}_0(s) &= \pfin{\F^*}{\mathsf{base}_s} \\
+  \mathsf{fold}_{m+1}(s) &=
+      \pred{3}{\mathsf{fold}_s}{(a, b)\,c}{\;
+        \mathsf{fold}_m(\mathsf{step}(s, a, b, c))}
+\end{align*}
+The stage $\mathsf{mask}_s$ has the mask as its randomness and the
+relation ``opens $s$'' on its witness. The stage $\mathsf{fold}_s$
+has no randomness and computes its two messages from the witness.
+The check $\mathsf{base}_s$ is the decidable form of ``opens $s$''.
+The functions $\mathsf{step}$, $\mathsf{base}$ and the messages are
+those of an existing formalisation of the protocol that we build
+on; the term adds nothing to them except the arities $2$, $2$ and
+$3$. Its type index is $2, 2, 3^\mu$, where $3^\mu$ stands for
+$\mu$ copies of $3$.
+
+\paragraph{The derivation.}
+Figure~\ref{fig:pivot} gives the derivation. Each rule instance has
+one semantic premise, and each premise is one lemma about one round
+of the protocol:
+
+\begin{center}
+\begin{tabular}{llll}
+\toprule
+Rule & Round & Premise & Lemma \\
+\midrule
+\textsc{Fin}, \textsc{Sub} & opening &
+  $\mathsf{base}_s(z) \Rightarrow \mathsf{open}(s)$ &
+  \rocq{cbase\_sound} \\
+\textsc{Red}, $k = 3$ & fold &
+  $\mathsf{open}$ of the folded state at 3 coins
+  $\Rightarrow \mathsf{open}(s)$ &
+  \rocq{cstep\_sound} \\
+\textsc{Red}, $k = 2$ & mask &
+  $\mathsf{open}(s[T := A \cdot T^{c'}])$ at 2 coins
+  $\Rightarrow \mathsf{open}(s)$ &
+  \rocq{mask\_extract} \\
+\textsc{Coin}, $k = 2$ & reduction &
+  $\mathsf{open}(s_c)$ at 2 coins $\Rightarrow R_{\mathsf{pivot}}$ &
+  \rocq{pivot\_sound} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+The fold rounds are typed by induction on $\mu$
+(\rocq{pty\_fold}), and the whole term by two more rule instances.
+
+\begin{figure}
+\begin{mathpar}
+\inferrule*[left=Coin]
+  {\inferrule*[left=Red]
+    {\inferrule*[left=Red]
+      {\inferrule*[left=Red]
+        {\inferrule*[left=Sub]
+          {\inferrule*[left=Fin]
+            { }
+            {\ptypes{\cdot}{\mathsf{fold}_0(s_\mu)}
+               {\exists z.\, \mathsf{base}_{s_\mu}(z)}{\cdot}}}
+          {\ptypes{\cdot}{\mathsf{fold}_0(s_\mu)}
+             {\mathsf{open}(s_\mu)}{\cdot}}}
+        {\vdots}}
+      {\ptypes{\cdot}{\mathsf{fold}_\mu(s')}{\mathsf{open}(s')}
+         {3^\mu}}}
+    {\ptypes{\cdot}{\pred{2}{\mathsf{mask}_{s_c}}{A\,c'}{\dots}}
+       {\mathsf{open}(s_c)}{2, 3^\mu}}}
+  {\ptypes{\cdot}{\mathsf{pivot}}{R_{\mathsf{pivot}}}{2, 2, 3^\mu}}
+\end{mathpar}
+\caption{The derivation for the compressed pivot. The arity list
+  grows by one entry at each rule that binds a coin. The semantic
+  premises of \textsc{Coin}, \textsc{Red} and \textsc{Sub} are
+  omitted; they are the four lemmas of the table in
+  Section~\ref{sec:pivot}.}
+\label{fig:pivot}
+\end{figure}
+
+\begin{theorem}[\rocq{pty\_pivot'}]
+\label{thm:pivot}
+If $L$ has $n$ coefficients, then in every context
+\[
+  \ptypes{\Delta}{\mathsf{pivot}}{R_{\mathsf{pivot}}}{2, 2, 3^\mu},
+  \qquad
+  R_{\mathsf{pivot}} \;=\;
+    \bigl(\text{no non-trivial relation among } g_1, \dots, g_n, k
+    \bigr) \Rightarrow \exists z.\, R_1(z).
+\]
+\end{theorem}
+
+The proposition is conditional. Extraction from the reduction round
+yields a witness of $R_1$ or a non-trivial discrete-logarithm
+relation among the generators, and we state this as an implication
+from the absence of such a relation. No hardness assumption is
+formalised.
+
+\paragraph{What adequacy gives.}
+Theorem~\ref{thm:adequacy} applies to the derivation of
+Theorem~\ref{thm:pivot}. With the products computed:
+
+\begin{corollary}[\rocq{pivot\_knowledge\_error'},
+  \rocq{pivot\_cost'}]
+\label{cor:pivot}
+Let $q = |\F| \ge 3$. If the generators have no non-trivial relation
+and no $z$ satisfies $R_1$, every deterministic prover for the
+pivot is accepted with probability at most
+\[
+  \frac{q^{\mu+2} - (q-1)^2 (q-2)^\mu}{q^{\mu+2}}
+\]
+over uniform coins. Every well-formed tree of runs at the arities
+$2, 2, 3^\mu$ has $4 \cdot 3^\mu$ leaves.
+\end{corollary}
+
+The bound is $1 - (1 - 1/q)^2 (1 - 2/q)^\mu$, the knowledge error
+known for $(2, 2, 3, \dots, 3)$-special-sound
+protocols~\cite{attema-cramer20}.\todo{Check the citation: the
+closed formula may be from the follow-up work on lattices.} Here it is not proved for this
+protocol. It is the instance, at this term's type, of a theorem
+about all terms, and the only facts about the pivot that enter are
+the four one-round lemmas of the table. In particular the three
+library theorems that establish the soundness of the pivot as a
+whole, by induction over the tree of all its rounds, are not used.
+
+\paragraph{Completeness.}
+Completeness needs a witness family (Section~\ref{sec:honest}). The
+honest family for a witness $z$ of $R_1$ has the padded $z$ at the
+mask and, at each fold round, the folding of the previous opening.
+It is valid (\rocq{hon\_valid}), so every honest run is accepted
+(\rocq{pivot\_complete'}), and since the mask has a non-empty
+distribution there is one (\rocq{pivot\_run\_accepted}).
+
+\paragraph{Zero-knowledge.}
+The term is a first coin, a masking round, and then $\mu$ fold
+rounds and an opening, none of which is zero-knowledge. Its
+zero-knowledge is derived with two rules of Figure~\ref{fig:zk}:
+\[
+  \inferrule*[left=Z-Coin]
+    {\inferrule*[left=Z-Hide]
+       { }
+       {\zk{\pred{2}{\mathsf{mask}_{s_c}}{A\,c'}{\dots}}
+          {V_{\mathsf{hon}}}}}
+    {\zk{\mathsf{pivot}}{V_{\mathsf{hon}}}}
+\]
+where $V_{\mathsf{hon}}$ is the class of honest families. In
+\textsc{Z-Hide} the value handed on is the masked response
+$z' = r + c' z$. The first premise holds because $r \mapsto r + c'
+z$ is a bijection of $\F^N$, so $z'$ is uniform whatever $z$ is.
+The second holds because the commitment $A$ is determined by $z'$,
+$c'$ and the state, and the fold rounds are deterministic functions
+of $z'$ (\rocq{mask\_msg\_determined}). The simulator the
+derivation computes samples $z'$ uniformly, solves for $A$, and
+runs the honest fold rounds on $z'$.
+
+\begin{theorem}[\rocq{zk\_pivot'}]
+\label{thm:pivot-zk}
+The pivot is zero-knowledge on its honest witness families.
+\end{theorem}
+
+The restriction to honest families is part of the statement. A
+fold round's stage puts no condition on its witness, so a valid
+family may use at a fold round an opening other than the folded
+one, and its messages then differ. We do not claim zero-knowledge
+for such families.
+
+\paragraph{The term is the protocol.}
+One may ask whether the term above is the protocol it is meant to
+be. The same development also has the pivot as a primitive, with
+its shape written directly and its soundness proved as a whole
+(\rocq{pivot\_proto\_sound}). The two shapes have the same moves
+and coins, and their continuations agree at every argument
+(\rocq{pivot\_shape}). We state this as a relation on shapes and
+not as an equality, which would need function extensionality.
+
+\subsection{Three-move protocols}
+
+\paragraph{The repaired statement.}
+The repair of the unsound statement of Section~\ref{sec:problem} is
+the $\Sigma$-expression of Section~\ref{sec:linear} with one sharing
+node. It is typable (\rocq{share\_example\_sty}), so
+$\psig{\cdot}$ of it is a term and Theorem~\ref{thm:adequacy}
+applies (\rocq{share\_example\_term}): a prover is accepted with
+probability at most $1/q$ unless the statement, including the
+equality of the two copies of the secret, holds or the two bases of
+the commitment are related.
+
+\paragraph{Inequality.}
+The compiler lowers a statement $L(x) \neq 0$, for an affine $L$, to
+a linear one: commit to $L(x)$ as $C = A^{L(x)} B^r$ and prove
+knowledge of $j, s$ with $A = C^j B^s$. The lowered statement is a
+single leaf, so it is typable with no sharing. What needs proof is
+that it means what was intended. Its package realises
+$L(x) \neq 0 \land C = A^{L(x)} B^r$ over the context $x, r$, with
+the escape that $A$ is a power of $B$ (\rocq{neq\_realises}); the
+auxiliary variables $j$ and $s$ are in the package's witness and
+not in the context. The knowledge error is $1/q$
+(\rocq{neq\_knowledge\_error}). The escape here does not come from
+contraction but from the encoding, which shows that the escape
+proposition of Definition~\ref{def:realises} has a use beyond the
+sharing rule.
+
+\paragraph{A ballot disjunction.}
+The disjunction $H_1 = G^x \lor H_2 = G^y$ over the 2048-bit group
+of the Helios voting system~\cite{helios08} is typable, since its
+branches use different variables, and is realised with no escape
+(\rocq{helios\_wt}, \rocq{helios\_realises}). Its package is the
+disjunction rule applied to two Schnorr packages
+(\rocq{helios\_or\_agree}), and its transcript distribution does not
+depend on which branch was proved (\rocq{helios\_branch\_hiding}).
+As a term it has the arity $2$, and it is zero-knowledge by
+Theorem~\ref{thm:shvzk} (\rocq{helios\_adequate},
+\rocq{helios\_zk}). The field has about $2^{255}$ elements; its
+enumeration is a hypothesis and is never computed.
+
+\paragraph{Threshold.}
+The expression $\thr{2}{H_1 = G^{x_1},\, H_2 = G^{x_2},\, H_3 =
+G^{x_3}}$ is typable when the field has at least three non-zero
+elements (\rocq{thr\_example\_sty}), and
+Theorem~\ref{thm:adequacy} applies to it
+(\rocq{thr\_example\_adequate}).
+
+\begin{table}
+\caption{Case studies. $q$ is the size of the field, $\mu$ the
+  number of fold rounds. The knowledge error is the bound of
+  Theorem~\ref{thm:adequacy}(3); the last column is the class of
+  witness families on which zero-knowledge is derived.}
+\label{tab:cases}
+\begin{tabular}{lllll}
+\toprule
+Term & Arities & Knowledge error & Tree & Zero-knowledge \\
+\midrule
+Statement passing the check & $2$ & $1/q$ & $2$ & valid \\
+Repaired shared secret & $2$ & $1/q$ & $2$ & valid \\
+Inequality & $2$ & $1/q$ & $2$ & valid \\
+Ballot disjunction & $2$ & $1/q$ & $2$ & valid \\
+Threshold, 2 of 3 & $2$ & $1/q$ & $2$ & valid \\
+Two $\Sigma$-stages & $2, 2$ & $1 - (1 - 1/q)^2$ & $4$ & valid \\
+Compressed pivot & $2, 2, 3^\mu$ &
+  $1 - (1 - 1/q)^2 (1 - 2/q)^\mu$ & $4 \cdot 3^\mu$ & honest \\
+\bottomrule
+\end{tabular}
+\end{table}
