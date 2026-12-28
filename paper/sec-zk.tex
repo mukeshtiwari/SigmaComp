@@ -12,10 +12,10 @@ Two of the six term formers are proofs of knowledge that reveal
 their witness. The honest run of $\pfin{A}{\mathit{chk}}$ at a
 witness $z$ is the point distribution at $z$: the witness is the
 transcript. A fold round of a compressed protocol, written with
-$\pred{3}{\rho}{a\,c}{\pi}$, sends messages computed from the
+$\pred{3}{\sigma}{a\,c}{\pi}$, sends messages computed from the
 witness without any masking, and what follows it is an opening of
 the folded witness. Both are well typed, and both are meant to be
-used: compression is exactly the replacement of a
+used: compression is the replacement of a
 zero-knowledge last message by a shorter proof of knowledge of it,
 which is sound because the message was going to be sent in the
 clear anyway~\cite{attema-cramer20}. So a well-typed term may be
@@ -85,19 +85,19 @@ computes one.
 \and
 \inferrule[Z-Hide]
   {\forall (w, f) \in V_{c::\vec{c}}.\;\;
-     \bigl(r \leftarrow D_\rho;\; \mathsf{nxt}(w, r, c)\bigr)
+     \bigl(r \leftarrow D_\sigma;\; \mathsf{nxt}(w, r, c)\bigr)
        \;\deq\; D'(c{::}\vec{c}) \\\\
    \forall (w, f) \in V_{c::\vec{c}}.\; \forall r.\;\;
      \bigl(u \leftarrow
-        \real{\pi[\rho(w, r)/a]}{\vec{c}}{f(r)};\;
-        (\rho(w, r), c, u)\bigr)
+        \real{\pi[\sigma(w, r)/a]}{\vec{c}}{f(r)};\;
+        (\sigma(w, r), c, u)\bigr)
        \;\deq\; S(c{::}\vec{c},\, \mathsf{nxt}(w, r, c))}
-  {\zk{\pred{k}{\rho}{a\,c}{\pi}}{V}}
+  {\zk{\pred{k}{\sigma}{a\,c}{\pi}}{V}}
 \end{mathpar}
 \caption{Zero-knowledge of protocol terms. $\valid{\pi}$ is the
   class of valid witness families of $\pi$. In \textsc{Z-Hide},
-  $D_\rho$ is the randomness distribution of the stage $\rho$,
-  $\rho(w, r)$ its message, and a witness family for the stage is a
+  $D_\sigma$ is the randomness distribution of the stage $\sigma$,
+  $\sigma(w, r)$ its message, and a witness family for the stage is a
   pair of a witness $w$ and a function $f$ from the stage's
   randomness to a witness family for the rest; the type $W'$, the
   function $\mathsf{nxt}$ into $W'$, the distributions $D'$ on $W'$
@@ -113,7 +113,7 @@ Figure~\ref{fig:zk} gives the rules. \textsc{Z-Sig} and
 primitive. \textsc{Z-Seq} composes simulators: the simulator of
 $\pseq{e}{t}{\pi}$ runs the simulator of $\pkg{e}$ and then the
 simulator of the continuation at the simulated transcript. Its
-proof is where witness families earn their definition. In the
+proof is the reason witness families are defined as they are. In the
 honest run, the continuation's witness is chosen from the first
 stage's randomness $r$; the continuation's simulator does not need
 it; and after it is removed, the first stage's law replaces the

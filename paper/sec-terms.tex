@@ -7,7 +7,8 @@ transcript, and compressed proofs replace the last message by
 several rounds, each with its own coin. This section gives terms for
 such protocols and one judgement for them. The judgement is indexed
 by a list of \emph{arities}, one per verifier coin; the arity of a
-coin is the number of distinct answers an extractor needs at it.
+coin is the number of distinct values of that coin at which an
+extractor needs the prover's continuation.
 One theorem then gives, for every derivable judgement, completeness,
 special soundness at the arity list, a bound on the acceptance
 probability of a cheating prover, and the size of the extraction
@@ -77,7 +78,7 @@ Protocol terms are given by
      \;\mid\; \pprim{M}
      \;\mid\; \pfin{A}{\mathit{chk}}
      \;\mid\; \pcoin{k}{c}{\pi}
-     \;\mid\; \pred{k}{\rho}{a\,c}{\pi}
+     \;\mid\; \pred{k}{\sigma}{a\,c}{\pi}
 \]
 \begin{itemize}
 \item $\psig{e}$ runs the package of the $\Sigma$-expression $e$.
@@ -92,10 +93,10 @@ Protocol terms are given by
   accepted when the decidable check $\mathit{chk}$ holds of it.
 \item $\pcoin{k}{c}{\pi}$ is a verifier coin of arity $k$; the rest
   depends on it.
-\item $\pred{k}{\rho}{a\,c}{\pi}$ is a \emph{reduction stage}: the
-  prover sends a message $a$ of the stage $\rho$, the verifier
+\item $\pred{k}{\sigma}{a\,c}{\pi}$ is a \emph{reduction stage}: the
+  prover sends a message $a$ of the stage $\sigma$, the verifier
   answers with a coin $c$ of arity $k$, and the rest depends on
-  both. A stage $\rho$ gives the prover's side only: types of
+  both. A stage $\sigma$ gives the prover's side only: types of
   messages, witnesses and randomness, a distribution on the
   randomness, a function from a witness and randomness to a
   message, and a relation on witnesses.
@@ -107,7 +108,7 @@ terms.
 A term is indexed by its directions and by its arity list. The
 arity list of $\psig{e}$ is $2$; that of $\pseq{e}{t}{\pi}$ is $2$
 followed by that of $\pi$; $\pcoin{k}{c}{\pi}$ and
-$\pred{k}{\rho}{a\,c}{\pi}$ put $k$ in front of that of $\pi$;
+$\pred{k}{\sigma}{a\,c}{\pi}$ put $k$ in front of that of $\pi$;
 $\pfin{A}{\mathit{chk}}$ has the empty list; and a primitive
 declares its own. So the arity list of a term is part of its type,
 and a continuation has the same arity list whatever transcript it
@@ -124,7 +125,7 @@ The shape $\shape{\pi}$ of a term is defined by recursion:
   \shape{\pfin{A}{\mathit{chk}}} &=
      \ssend{z{:}A}{\sdone{(\mathit{chk}\;z)}} \\
   \shape{\pcoin{k}{c}{\pi}} &= \scoin{c}{\shape{\pi}} \\
-  \shape{\pred{k}{\rho}{a\,c}{\pi}} &=
+  \shape{\pred{k}{\sigma}{a\,c}{\pi}} &=
      \ssend{a}{\scoin{c}{\shape{\pi}}}
 \end{align*}
 where $b \mathbin{\&} S$ is $S$ with every verdict conjoined with
@@ -177,7 +178,7 @@ we write $\sat{e}$ for $(\exists \rho.\, \sem{e}\,\rho) \lor
    1 \le k \\\\
    \forall a.\; \forall c_1, \dots, c_k \text{ pairwise distinct}.\;\;
      R'(a, c_1) \land \dots \land R'(a, c_k) \Rightarrow R}
-  {\ptypes{\Delta}{\pred{k}{\rho}{a\,c}{\pi}}{R}{k, \ks}}
+  {\ptypes{\Delta}{\pred{k}{\sigma}{a\,c}{\pi}}{R}{k, \ks}}
 \and
 \inferrule[Sub]
   {\ptypes{\Delta}{\pi}{R}{\ks} \\ R \Rightarrow R'}
@@ -212,8 +213,8 @@ host logic. It is not decided by the rules, so type checking a term
 that uses \textsc{Coin} or \textsc{Red} is not automatic; the rules
 say how the obligations of the rounds combine, and
 Theorem~\ref{thm:adequacy} says what the combination gives.
-\textsc{Prim} is the same idea at a coarser grain: the whole
-obligation is discharged outside the calculus.
+\textsc{Prim} does the same for a whole protocol: its soundness is
+proved outside the calculus and supplied with the primitive.
 
 \subsection{Honest runs}
 \label{sec:honest}

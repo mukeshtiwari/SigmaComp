@@ -47,7 +47,7 @@ Its \emph{package} $\pkg{e}$ is built by the constructions of
 Section~\ref{sec:compile}: the generalised Schnorr protocol at a
 leaf, the parallel construction at $\tensor$ and at
 $\share{K}{}{}$, the disjunction construction at $\oplusop$, and
-Shamir sharing of the challenge at a threshold. Note that
+Shamir sharing of the challenge at a threshold. The expressions
 $\share{K}{e_1}{e_2}$ and $e_1 \tensor e_2$ have the same package;
 they differ in what is claimed about it. Its \emph{escape}
 $\brk{e}$ is the proposition that for one of the base pairs $(A, B)$
@@ -65,26 +65,26 @@ predicate on its own witness type: a vector at a leaf, a pair at a
 conjunction, a tagged witness at a disjunction. The statement
 $\sem{e}$ is a predicate on environments. The two are connected by
 the following notion, in which $\Delta$ is a list of variables, $S$
-a predicate on environments and $B$ a proposition.
+a predicate on environments and $E$ a proposition.
 
 \begin{definition}[Realisation]
 \label{def:realises}
-A package $P$ \emph{realises} $S$ over $\Delta$ with escape $B$,
-written $\realises{\Delta}{P}{S}{B}$, when
+A package $P$ \emph{realises} $S$ over $\Delta$ with escape $E$,
+written $\realises{\Delta}{P}{S}{E}$, when
 \begin{enumerate}
 \item $S$ depends only on $\Delta$: if $\rho$ and $\rho'$ agree on
   $\Delta$ and $S\,\rho$, then $S\,\rho'$;
 \item if some environment satisfies $S$, then $\rel{P}$ has a
   witness;
 \item if $\rel{P}$ has a witness, then some environment satisfies
-  $S$, or $B$ holds.
+  $S$, or $E$ holds.
 \end{enumerate}
 \end{definition}
 
 Clause~(2) is what the honest prover needs and clause~(3) is what
 special soundness needs: with the special-soundness law, two
 accepted transcripts with one announcement and distinct challenges
-yield an environment satisfying $S$, or $B$. Realisation speaks of
+yield an environment satisfying $S$, or $E$. Realisation speaks of
 the existence of witnesses in both directions. It does not provide a
 translation between environments and package witnesses, and it is
 not a statement about any particular prover.
@@ -194,21 +194,21 @@ dropped. For \textsc{Plus} no hypothesis is needed. For
 
 \begin{lemma}[Contraction; \rocq{realises\_contract}]
 \label{lem:contract}
-Suppose $\realises{\Delta}{P}{S_1 \land S_2}{B}$, with
+Suppose $\realises{\Delta}{P}{S_1 \land S_2}{E}$, with
 $x_1, x_2 \in \Delta$, and suppose $S_1$ forces
 $K = A^{\rho(x_1)} B^{\rho(r_1)}$ and $S_2$ forces
 $K = A^{\rho(x_2)} B^{\rho(r_2)}$. Then
 \[
   \realises{\Delta}{P}
     {\;S_1 \land S_2 \land \rho(x_1) = \rho(x_2)\;}
-    {\;B \lor \exists d.\ A = B^d} .
+    {\;E \lor \exists d.\ A = B^d} .
 \]
 \end{lemma}
 
 The package is unchanged. What changes is the statement, which gains
 the equation, and the escape, which gains the discrete-logarithm
-relation. This is the precise sense in which the commitment pays
-for the contraction.
+relation. That is the cost of contraction: a published commitment
+and a conclusion with one more disjunct.
 
 Theorem~\ref{thm:sty-adequate} has the expected consequences for a
 well-typed $e$. If $\sem{e}\,\rho$, there is a package witness whose
@@ -312,8 +312,7 @@ distribution of $A^x B^r$ is the same for every $x$.
 In a cyclic group of prime order such a $d$ always exists, and
 binding rests on the assumption that it cannot be computed. We do
 not formalise that assumption: the escape is a proposition about
-the bases, and the theorems say exactly what follows when it is
-false.
+the bases, and the theorems say what follows when it is false.
 
 Theorem~\ref{thm:hiding} is about the published commitment alone,
 and the responses of the repaired protocol use $r$ again. The
