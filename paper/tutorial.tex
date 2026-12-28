@@ -1,0 +1,1674 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.6cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathpartir}
+\usepackage{stmaryrd}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[colorlinks,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\input{macros}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\newtheorem{example}[definition]{Example}
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{Theorem}
+\newtheorem{lemma}[definition]{Lemma}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\newcommand{\file}[1]{\texttt{#1}}
+\setlength{\emergencystretch}{2em}
+
+\title{A Type System for Composing $\Sigma$-Protocols\\[0.3em]
+       \large A tutorial on the ideas behind the paper and the Rocq
+       development}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\noindent
+This document explains, slowly and with worked examples, every idea
+in the paper: what a $\Sigma$-protocol is, how protocols are composed,
+what goes wrong when a secret is used twice, why the fix is a type
+system with linear contexts, how the same system extends to protocols
+with many rounds, and how zero-knowledge is handled. It is written
+for a reader who knows what a group and a finite field are and has
+seen a typing rule before. No cryptography is assumed.
+
+The paper states results; this tutorial explains why they are true
+and why they are stated the way they are. Names in
+\rocq{sans serif} are names in the Rocq development, and
+Section~\ref{sec:map} says which file each one is in.
+Section~\ref{sec:notproved} lists what is \emph{not} proved; read it
+before quoting any claim.
+
+\tableofcontents
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\part{Three-move proofs}
+
+\section{$\Sigma$-protocols by example}
+\label{sec:schnorr}
+
+\subsection{The setting}
+
+Fix a finite field $\F$ with $q$ elements and a group $\G$, written
+multiplicatively, on which $\F$ acts by exponentiation: for
+$G \in \G$ and $x \in \F$ there is $G^x \in \G$, with
+$G^{x+y} = G^x G^y$ and $(G^x)^y = G^{xy}$. In other words $\G$ is a
+vector space over $\F$, written multiplicatively. The case to keep
+in mind is a group of prime order $q$ with $\F = \mathbb{Z}_q$.
+
+\begin{example}[The running group]
+\label{ex:group}
+Take the integers modulo $23$ under multiplication. The element $2$
+has order $11$, since $2^{11} = 2048 = 89 \cdot 23 + 1$. So
+$\G = \{2^0, 2^1, \dots, 2^{10}\}$ is a group of order $q = 11$,
+exponents live in $\F = \mathbb{Z}_{11}$, and $G = 2$ is a generator.
+We use this group for every numeric example below.
+\end{example}
+
+Capital letters are group elements and are public. Lower-case
+letters $x, r, s, z$ are field elements; $x$ and $r$ are usually
+secret.
+
+\subsection{Schnorr's protocol}
+
+The prover wants to convince the verifier that it knows $x$ with
+$H = G^x$, the \emph{discrete logarithm} of $H$, without revealing
+$x$. The protocol has three moves.
+\begin{enumerate}
+\item The prover picks a random $s \in \F$ and sends the
+  \emph{announcement} $a = G^s$.
+\item The verifier sends a uniformly random \emph{challenge}
+  $c \in \F$.
+\item The prover sends the \emph{response} $z = s + c\,x$.
+\end{enumerate}
+The verifier accepts the transcript $(a, c, z)$ when
+$G^z = a \cdot H^c$.
+
+\begin{example}
+\label{ex:schnorr}
+In the group of Example~\ref{ex:group} let $x = 3$, so
+$H = 2^3 = 8$. The prover picks $s = 5$ and sends
+$a = 2^5 = 32 = 9 \pmod{23}$. The verifier sends $c = 4$. The prover
+answers $z = 5 + 4 \cdot 3 = 17 = 6 \pmod{11}$. The verifier computes
+$G^z = 2^6 = 64 = 18$ and $a \cdot H^c = 9 \cdot 8^4 = 9 \cdot 2 =
+18$ (since $8^2 = 64 = 18$ and $18^2 = 324 = 2$). They agree, and
+the verifier accepts.
+\end{example}
+
+\subsection{The three properties}
+
+\paragraph{Completeness.} An honest prover is always accepted:
+$G^{s + cx} = G^s \cdot (G^x)^c = a \cdot H^c$.
+
+\paragraph{Special soundness.} Suppose someone produces \emph{two}
+accepted transcripts $(a, c, z)$ and $(a, c', z')$ with the same
+announcement and different challenges. Then $G^z = a H^c$ and
+$G^{z'} = a H^{c'}$; dividing, $G^{z - z'} = H^{c - c'}$, so
+\[
+  x \;=\; \frac{z - z'}{c - c'}
+\]
+is a discrete logarithm of $H$. The division is where $c \neq c'$ is
+used.
+
+\begin{example}
+Continue Example~\ref{ex:schnorr}: with the same $a = 9$ and a
+second challenge $c' = 7$ the honest response is
+$z' = 5 + 21 = 4 \pmod{11}$. Then $(z - z')/(c - c') = 2 / (-3) =
+2 / 8 = 2 \cdot 7 = 14 = 3 \pmod{11}$, using $8^{-1} = 7$. The
+secret $x = 3$ is recovered.
+\end{example}
+
+Why is this a soundness property? A prover that can answer two
+different challenges for one announcement must ``contain'' a
+witness, in the sense that the witness can be computed from its two
+answers. Turned around: if \emph{no} witness exists, then for each
+announcement the prover can answer at most \emph{one} challenge, so
+it is accepted with probability at most $1/q$. That last sentence is
+the \emph{knowledge error}, and Section~\ref{sec:kerr} generalises
+it.
+
+\paragraph{Special honest-verifier zero-knowledge.} Given a
+challenge $c$ in advance, anyone can produce a transcript without
+knowing $x$: pick $z$ at random and \emph{solve} for the
+announcement, $a = G^z \cdot H^{-c}$. The transcript $(a, c, z)$ is
+accepted by construction. Moreover it has the same distribution as
+an honest one: in an honest run $z = s + cx$ is uniform because $s$
+is, and $a$ is then determined by $z$ and $c$. So for a fixed $c$
+the honest and the simulated $(a, z)$ are identically distributed.
+A transcript therefore carries no information about $x$ that the
+verifier could not have produced alone. The qualifications are in
+the name: \emph{honest-verifier}, because the challenge is assumed
+to be chosen independently of the announcement, and \emph{special},
+because the simulator is handed the challenge.
+
+\subsection{Packages: the definition used throughout}
+\label{sec:package}
+
+The development does not talk about ``protocols'' informally. It
+uses one record type, a \emph{package} (\rocq{sigma\_pkg}), which
+bundles the data of a $\Sigma$-protocol with proofs of its laws. A
+package $P$ consists of
+\begin{itemize}[nosep]
+\item four types: witnesses, announcements, responses and prover
+  randomness;
+\item a relation $\rel{P}$ on witnesses, saying which witnesses are
+  valid;
+\item four functions: $\mathsf{commit}(w, s)$ gives the
+  announcement, $\mathsf{respond}(w, s, c)$ the response,
+  $\mathsf{verify}(a, c, z)$ a Boolean, and $\mathsf{sim}(s, c)$ a
+  simulated pair $(a, z)$;
+\item a distribution on the randomness;
+\item and four proofs:
+  \begin{description}[nosep]
+  \item[\rocq{pk\_complete}] if $\rel{P}(w)$ then
+    $\mathsf{verify}(\mathsf{commit}(w,s), c,
+    \mathsf{respond}(w,s,c))$ is true for all $s$, $c$;
+  \item[\rocq{pk\_sim\_accepts}] simulated transcripts are accepted;
+  \item[\rocq{pk\_sound}] two accepted transcripts with one
+    announcement and distinct challenges imply
+    $\exists w.\ \rel{P}(w)$;
+  \item[\rocq{pk\_shvzk}] if $\rel{P}(w)$ then, for every $c$, the
+    honest $(a, z)$ and the simulated $(a, z)$ have the same
+    distribution when $s$ is drawn from the package's randomness.
+  \end{description}
+\end{itemize}
+
+Three details of this definition have consequences later.
+
+\begin{enumerate}
+\item \emph{Soundness says a witness exists.} The law
+  \rocq{pk\_sound} ends in ``$\exists w$''; it is a proposition. It
+  does not give a function that computes $w$ from the two
+  transcripts, although in every concrete case such a function is
+  visible in the proof. This choice is discussed in
+  Section~\ref{sec:props}.
+\item \emph{The relation is on the package's own witness type.} For
+  Schnorr the witness type is $\F$. For a conjunction it will be a
+  pair, for a disjunction a tagged union. The relation of a package
+  knows nothing about variable \emph{names}. This is the root of the
+  problem in Section~\ref{sec:bug}.
+\item \emph{The simulator takes the same randomness as the prover.}
+  That lets a disjunction run the simulator of one branch inside
+  the prover, drawing from one randomness type.
+\end{enumerate}
+
+\section{Composing protocols}
+\label{sec:compose}
+
+Real statements are Boolean combinations of equations. Following
+Camenisch and Stadler one writes, for example,
+\[
+  \mathit{PK}\{(x, y):\; H_1 = G^x \;\band\; H_2 = G^y\}
+\]
+for ``I know $x$ and $y$ such that\dots''. The grammar of statements
+is
+\[
+  \phi \;::=\; \ell \;\mid\; \phi \band \phi \;\mid\; \phi \bor \phi
+\]
+where a \emph{leaf} $\ell$ is a list of equations
+$\prod_i B_i^{\,k_i x_i} = D$ with public bases $B_i$, public
+scalars $k_i$, a public right-hand side $D$ and secret variables
+$x_i$. A statement is \emph{pure} when it contains no $\bor$.
+
+The meaning of a statement is a predicate on \emph{environments}.
+An environment $\rho$ assigns a field element to every variable
+name. A leaf holds in $\rho$ when its equations hold after replacing
+each $x_i$ by $\rho(x_i)$; $\band$ and $\bor$ are ``and'' and
+``or''. Note that there is \emph{one} environment for the whole
+statement, so a name means the same value wherever it occurs. That
+is what the user of the notation expects.
+
+A compiler turns a statement into a package using three
+constructions.
+
+\subsection{A leaf: one homomorphism}
+
+A list of $m$ equations over $n$ variables is one map
+$f : \F^n \to \G^m$, and the map is a homomorphism (it is linear in
+the exponents). The statement is ``I know a preimage of
+$(D_1, \dots, D_m)$ under $f$''. Schnorr's protocol works verbatim
+for any homomorphism: announce $f(s)$ for a random vector $s$,
+respond $z = s + c\,w$, verify $f(z) = a \cdot D^c$ componentwise.
+
+The witness of a leaf is \emph{one vector} in $\F^n$, with one
+coordinate per variable. So if a variable occurs in several
+equations \emph{of the same leaf}, it necessarily has one value.
+Inside a leaf, sharing a secret is free and sound. A pure statement
+is compiled as a single leaf, by collecting all its equations.
+
+\begin{example}
+$H_1 = G^x \band H_2 = K^x$ (``the same exponent relates two
+pairs'') is pure. It becomes the homomorphism
+$x \mapsto (G^x, K^x)$, and the single response $z = s + cx$ is
+checked against both equations. Special soundness extracts one $x$
+that works for both.
+\end{example}
+
+\subsection{Conjunction: run both in parallel}
+
+Given packages $P_1$ and $P_2$, the package $P_1 \band P_2$ runs
+both on the \emph{same} challenge. Announcements, responses and
+randomness are pairs. The witness is a pair $(w_1, w_2)$ and the
+relation is $\rel{P_1}(w_1) \land \rel{P_2}(w_2)$. All four laws are
+inherited componentwise.
+
+\subsection{Disjunction: simulate the side you cannot prove}
+
+The construction of Cramer, Damg{\aa}rd and Schoenmakers proves
+``$P_1$ or $P_2$'' without revealing which. Suppose the prover has a
+witness for $P_1$ only.
+\begin{enumerate}
+\item It picks a challenge $c_2$ for the other side \emph{itself},
+  runs the simulator of $P_2$ on it to get $(a_2, z_2)$, and
+  computes an honest announcement $a_1$ for $P_1$. It sends
+  $(a_1, a_2)$.
+\item The verifier sends $c$.
+\item The prover sets $c_1 = c - c_2$, computes the honest response
+  $z_1$ to $c_1$, and sends $(c_1, c_2, z_1, z_2)$.
+\end{enumerate}
+The verifier checks $c_1 + c_2 = c$ and both transcripts. The prover
+is free in one of the two challenges but not both, since they must
+sum to $c$, which it does not control.
+
+\emph{Special soundness:} two accepted transcripts with the same
+$(a_1, a_2)$ and $c \neq c'$ have $c_1 + c_2 \neq c_1' + c_2'$, so
+$c_1 \neq c_1'$ or $c_2 \neq c_2'$, and special soundness of that
+side gives a witness for it. \emph{Zero-knowledge:} simulate both
+sides. The witness of $P_1 \bor P_2$ is a tagged witness: ``left,
+$w_1$'' or ``right, $w_2$''.
+
+\subsection{Threshold: $t$ out of $n$}
+
+The same idea with Shamir secret sharing gives ``at least $t$ of
+$P_1, \dots, P_n$''. The $n$ sub-challenges are the values, at $n$
+fixed distinct non-zero points, of a polynomial $p$ of degree at
+most $n - t$ with $p(0) = c$. The prover simulates the $n - t$
+children it has no witness for, choosing their challenges freely;
+those $n - t$ values together with $p(0) = c$ determine $p$, and
+hence the remaining $t$ challenges, which it answers honestly. The
+points must be distinct and non-zero, which is why a threshold node
+has at most $q - 1$ children.
+
+\medskip
+The conjunction and disjunction constructions preserve all four
+laws for arbitrary packages. In the development these are the files
+\file{RuleAnd.v}, \file{RuleOr.v} and \file{RuleThresh.v}. So far
+everything is standard and everything is correct.
+
+\section{The problem: a secret that occurs twice}
+\label{sec:bug}
+
+Consider
+\begin{equation}
+  \label{eq:tut-unsound}
+  C = G^x \;\band\; (H_1 = G^x \bor H_2 = G^x).
+\end{equation}
+It says: the discrete logarithm of $C$ is also that of $H_1$ or of
+$H_2$. Statements of this shape occur whenever a value fixed in one
+place (a commitment, a public key) is constrained by a disjunction
+elsewhere (a ballot is $0$ or $1$; a credential has one of two
+attributes).
+
+\subsection{What the compiler produces}
+
+The conjunction is not pure, because its right side contains
+$\bor$. So it is compiled by the parallel construction:
+\[
+  \text{Schnorr for } C \quad\band\quad
+  \bigl(\text{Schnorr for } H_1 \;\bor\; \text{Schnorr for } H_2\bigr).
+\]
+The witness of this package is a pair: a field element for the left
+side, and a tagged field element for the right side. The package's
+relation is
+\[
+  (\exists x.\ C = G^x) \;\land\;
+  (\exists x'.\ H_1 = G^{x'} \lor H_2 = G^{x'}).
+\]
+The two existential quantifiers are separate. The name $x$ has
+disappeared; nothing connects the left $x$ to the right $x'$.
+
+\begin{example}[A false statement with an accepted proof]
+\label{ex:cheat}
+In the group of Example~\ref{ex:group} take $C = 2^2 = 4$,
+$H_1 = 2^3 = 8$ and $H_2 = 2^5 = 9$. No $x$
+satisfies~\eqref{eq:tut-unsound}: $C = G^x$ forces $x = 2$, and
+neither $H_1$ nor $H_2$ equals $2^2$. Yet a prover holding the pair
+$(2, \text{left } 3)$ runs the compiled protocol honestly and is
+accepted every time.
+\end{example}
+
+\subsection{Why this is dangerous}
+
+The compiled protocol is \emph{complete}, \emph{special sound} and
+\emph{zero-knowledge}, each provably so, for the relation with two
+quantifiers. Every theorem about the constructions holds. Every
+test passes: honest provers are accepted, and the transcripts are
+perfectly simulable. The only thing wrong is that the relation
+proved is not the statement that was written, and in a cyclic group
+generated by $G$ the relation proved is \emph{trivially true} for
+all $C$, $H_1$, $H_2$. A system built on this proof has no security
+and no symptom.
+
+The development makes the failure a theorem
+(\rocq{unsound\_not\_realised}, Section~\ref{sec:necessary}): over a
+concrete small group, the compiled package has a witness while the
+statement has no satisfying environment.
+
+\subsection{The compiler's check}
+
+Compilers guard against this with a syntactic test:
+\begin{align*}
+  \chk{\ell} &= \mathsf{true} \\
+  \chk{\phi_1 \band \phi_2} &=
+    (\pure{\phi_1} \land \pure{\phi_2}) \;\lor\;
+    (\vars{\phi_1} \disj \vars{\phi_2} \land \chk{\phi_1} \land
+     \chk{\phi_2}) \\
+  \chk{\phi_1 \bor \phi_2} &= \chk{\phi_1} \land \chk{\phi_2}
+\end{align*}
+where $\disj$ means ``have no variable in common''. A conjunction
+is fine if it is pure (then it is one leaf, and sharing is free) or
+if its two sides share no variable.
+Statement~\eqref{eq:tut-unsound} fails: the right side is not pure
+and $x$ is on both sides.
+
+The check works, and it comes with a correctness proof. But as an
+explanation it is unsatisfying. \emph{Why} disjointness? Is it
+merely sufficient, or is it needed? Why is there no condition at
+all on a disjunction, whose two branches in~\eqref{eq:tut-unsound}
+happily share $x$? The paper's answer is that this function is the
+type checker of a well-known logic.
+
+\subsection{The repair}
+\label{sec:repair}
+
+A rejected statement is rewritten using a \emph{Pedersen
+commitment}. Fix two bases $A$ and $B$. To commit to $x$, pick a
+random $r$ and publish $K = A^x B^r$. Two facts make this useful.
+
+\begin{description}
+\item[Binding.] Suppose someone opens $K$ in two ways,
+  $K = A^x B^r = A^{x'} B^{r'}$ with $x \neq x'$. Then
+  $A^{x - x'} = B^{r' - r}$, so $A = B^{d}$ with
+  $d = (r' - r)/(x - x')$. Opening a commitment in two ways
+  \emph{exhibits} a discrete-logarithm relation between the bases.
+  If nobody knows such a relation, nobody can open $K$ in two ways.
+\item[Hiding.] If $A = B^d$ for some $d$ (as is always the case in a
+  cyclic group, whether or not anyone knows $d$), then
+  $K = B^{dx + r}$, and since $r$ is uniform so is $dx + r$,
+  whatever $x$ is. So $K$ alone reveals nothing about $x$.
+\end{description}
+
+The repair of~\eqref{eq:tut-unsound} gives each occurrence of the
+secret its own variable and ties each to the commitment, inside a
+\emph{pure} conjunction, which is a single leaf:
+\begin{equation}
+  \label{eq:tut-repaired}
+  (C = G^{x} \band K = A^{x} B^{r}) \;\band\;
+  \bigl((H_1 = G^{x_1} \band K = A^{x_1} B^{r_1}) \;\bor\;
+        (H_2 = G^{x_2} \band K = A^{x_2} B^{r_2})\bigr)
+\end{equation}
+Now the two sides of the outer conjunction mention different
+variables, so the check accepts. A witness of the compiled package
+contains an opening $(x, r)$ of $K$ from the left and an opening
+$(x_i, r_i)$ from the chosen branch. By binding, either $x = x_i$,
+in which case the original statement holds, or $A$ is a power of
+$B$ with a computable exponent.
+
+Again this works, and again it raises questions.
+Statement~\eqref{eq:tut-repaired} is a different statement over
+different variables; in what precise sense does a proof of it prove
+\eqref{eq:tut-unsound}? And what is the status of the alternative
+``or $A$ is a power of $B$'', which is true in every cyclic group?
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\part{Linear contexts for witnesses}
+
+\section{The idea in one page}
+\label{sec:idea}
+
+\subsection{A reminder about linear logic}
+
+In ordinary logic a hypothesis may be used any number of times. In
+linear logic a hypothesis is a \emph{resource}: using it consumes
+it. This splits ``and'' and ``or'' into two versions each. Two of
+them matter here.
+
+\begin{itemize}
+\item The \emph{multiplicative} conjunction $A \tensor B$: to prove
+  it, \emph{split} your resources into two parts, prove $A$ from
+  one and $B$ from the other. Both proofs really happen, so they
+  cannot both spend the same resource.
+\item The \emph{additive} disjunction $A \oplusop B$: to prove it,
+  prove one of the two. Whichever you choose gets \emph{all} the
+  resources, so in the rule both premises are written with the same
+  context.
+\end{itemize}
+
+Two \emph{structural} rules are absent from linear logic and can be
+added back selectively. \emph{Weakening} lets a resource go unused.
+\emph{Contraction} lets a resource be used twice. A system with
+weakening but no contraction is called \emph{affine}.
+
+\subsection{The reading for $\Sigma$-protocols}
+
+Take the resources to be \textbf{secret variables}.
+
+\begin{itemize}
+\item A conjunction compiled in parallel gives each side its own
+  witness. Both sides are really proved, with separate witnesses. A
+  variable can be handed to one side only. That is $\tensor$.
+\item A disjunction proves one branch and simulates the other. Only
+  one branch's witness is real. Both branches may use all the
+  variables. That is $\oplusop$.
+\item Variables that are not used do no harm. That is weakening.
+\item Using one secret on both sides of a conjunction is
+  contraction, and it is not free. It is available at a price: a
+  published commitment, and a conclusion weakened by ``or the bases
+  are related''. That is the repair.
+\end{itemize}
+
+So the answers to the questions of Section~\ref{sec:bug} are: the
+compiler's check \emph{is} typability in this system; the absence of
+a condition on $\bor$ is the additive rule; the repair \emph{is} the
+contraction rule; and the alternative ``$A$ is a power of $B$'' is
+part of the conclusion of that rule. The rest of this part makes
+each of these a definition or a theorem.
+
+\section{$\Sigma$-expressions and their three readings}
+\label{sec:sexp}
+
+The typed language has five constructs:
+\[
+  e \;::=\; \ell
+     \;\mid\; e \tensor e
+     \;\mid\; e \oplusop e
+     \;\mid\; \share{K}{e}{e}
+     \;\mid\; \thr{t}{e_1, \dots, e_n}
+\]
+A leaf $\ell$ is a list of equations as before. $e_1 \tensor e_2$
+and $e_1 \oplusop e_2$ are conjunction and disjunction.
+$\share{K}{e_1}{e_2}$ is a conjunction in which one variable $x_1$
+of $e_1$ and one variable $x_2$ of $e_2$ are declared to be the same
+secret, by way of a commitment named $K$ on bases $A$, $B$ (the node
+records all these names). $\thr{t}{\vec{e}}$ is a threshold. In the
+development this is the inductive type \rocq{sexp}.
+
+Each expression is read in three ways. Keeping them apart is the
+key to the whole development.
+
+\paragraph{1. The statement $\sem{e}$} (\rocq{sden}) is a predicate
+on environments, the meaning the user intends:
+\begin{align*}
+  \sem{e_1 \tensor e_2}\,\rho &\iff
+      \sem{e_1}\,\rho \land \sem{e_2}\,\rho \\
+  \sem{e_1 \oplusop e_2}\,\rho &\iff
+      \sem{e_1}\,\rho \lor \sem{e_2}\,\rho \\
+  \sem{\share{K}{e_1}{e_2}}\,\rho &\iff
+      \sem{e_1}\,\rho \land \sem{e_2}\,\rho \land
+      \rho(x_1) = \rho(x_2)
+\end{align*}
+and similarly for leaves and thresholds. Notice that $\tensor$ and
+$\oplusop$ mean plain ``and'' and ``or''. There is nothing linear
+about the statement.
+
+\paragraph{2. The package $\pkg{e}$} (\rocq{spkg}) is the protocol,
+built by the constructions of Section~\ref{sec:compose}: generalised
+Schnorr at a leaf, parallel composition at $\tensor$ \emph{and at
+$\share{K}{}{}$}, the disjunction construction at $\oplusop$, Shamir
+sharing at a threshold. The sharing node and the plain tensor have
+the \emph{same} package. They differ only in what is claimed about
+it.
+
+\paragraph{3. The escape $\brk{e}$} (\rocq{sbrk}) is a proposition:
+for some sharing node in $e$, with bases $(A, B)$, there is $d$ with
+$A = B^d$. If $e$ has no sharing node, the escape is
+$\mathsf{False}$.
+
+\medskip
+Linearity lives in none of the three. It lives in the relation
+between the first two: when does the package prove the statement?
+
+\section{Realisation: what it means for a package to prove a
+         statement}
+\label{sec:realises}
+
+A package is special-sound for its own relation $\rel{P}$, a
+predicate on its own witness type (pairs, tags, vectors). The
+statement $\sem{e}$ is a predicate on environments (functions from
+names to values). These are different kinds of object. The bridge
+is the following definition, the most important one in the paper.
+
+\begin{definition}[Realisation; \rocq{realises}]
+\label{def:tut-realises}
+Let $\Delta$ be a list of variables, $S$ a predicate on
+environments and $E$ a proposition. A package $P$ \emph{realises}
+$S$ over $\Delta$ with escape $E$, written
+$\realises{\Delta}{P}{S}{E}$, when
+\begin{enumerate}
+\item \emph{(support)} $S$ depends only on the variables in
+  $\Delta$: if $\rho$ and $\rho'$ agree on $\Delta$ and $S\,\rho$
+  holds, then $S\,\rho'$ holds;
+\item \emph{(completeness)} if some environment satisfies $S$, then
+  $\rel{P}$ has a witness;
+\item \emph{(soundness)} if $\rel{P}$ has a witness, then some
+  environment satisfies $S$, or $E$ holds.
+\end{enumerate}
+\end{definition}
+
+\paragraph{Why each clause.}
+Clause~(2) is what the honest prover needs: if the statement is true
+there is something to run the protocol with. Clause~(3) is what a
+verifier needs: combined with \rocq{pk\_sound}, two accepted
+transcripts with distinct challenges give a package witness, and
+hence an environment satisfying the statement, or the escape.
+Clause~(1) looks like bookkeeping but is the technical heart: it is
+what lets two environments be \emph{glued}, as we are about to see.
+The escape $E$ is there so that the conclusion of the repair,
+``\dots or the bases are related'', can be stated.
+
+\paragraph{What it does not say.}
+Realisation is about the \emph{existence} of witnesses, in both
+directions. It does not give a function from environments to package
+witnesses or back, and it says nothing about any particular prover.
+
+\begin{example}
+For a single Schnorr leaf $H = G^x$, the package realises
+$\lambda\rho.\ H = G^{\rho(x)}$ over $\Delta = [x]$ with escape
+$\mathsf{False}$. Support: the predicate looks only at $\rho(x)$.
+Completeness: from $\rho$ take the witness $\rho(x)$. Soundness:
+from a witness $w$ take any $\rho$ with $\rho(x) = w$.
+\end{example}
+
+\subsection{Why conjunction needs disjoint contexts}
+\label{sec:glue}
+
+Here is the central argument of the paper, in full.
+
+\begin{lemma}[\rocq{realises\_and}]
+If $\realises{\Delta_1}{P_1}{S_1}{E_1}$ and
+$\realises{\Delta_2}{P_2}{S_2}{E_2}$ and
+$\Delta_1 \disj \Delta_2$, then
+$\realises{\Delta_1, \Delta_2}{P_1 \band P_2}{S_1 \land S_2}
+{E_1 \lor E_2}$.
+\end{lemma}
+
+\begin{proof}[Proof of the soundness clause]
+A witness of $P_1 \band P_2$ is a pair $(w_1, w_2)$ of valid
+witnesses. By the hypotheses, either an escape holds, or there are
+environments $\rho_1$ with $S_1\,\rho_1$ and $\rho_2$ with
+$S_2\,\rho_2$. These are \emph{two different environments}. We need
+\emph{one} that satisfies both. Define the glued environment
+\[
+  \rho(v) \;=\; \begin{cases}
+     \rho_1(v) & \text{if } v \in \Delta_1 \\
+     \rho_2(v) & \text{otherwise.}
+  \end{cases}
+\]
+It agrees with $\rho_1$ on $\Delta_1$, so by support of $S_1$ we get
+$S_1\,\rho$. Does it agree with $\rho_2$ on $\Delta_2$? For
+$v \in \Delta_2$ we have $v \notin \Delta_1$ \emph{because the
+contexts are disjoint}, so $\rho(v) = \rho_2(v)$. Hence
+$S_2\,\rho$ by support of $S_2$.
+\end{proof}
+
+Without disjointness the last step fails: a variable in both
+contexts gets $\rho_1$'s value, and $S_2$ may be false there. That
+is exactly Example~\ref{ex:cheat}: $\rho_1(x) = 2$, $\rho_2(x) = 3$,
+and no single environment does both jobs.
+
+\subsection{Why disjunction needs nothing}
+
+For $P_1 \bor P_2$ a witness is a tagged witness of \emph{one} side.
+Soundness gives one environment satisfying that side's statement,
+and that environment already satisfies $S_1 \lor S_2$. Nothing is
+glued, so nothing needs to be disjoint. The contexts of the two
+branches may overlap arbitrarily, and the rule gives both the same
+context (\rocq{realises\_or}).
+
+\subsection{The split is necessary}
+\label{sec:necessary}
+
+\begin{theorem}[\rocq{unsound\_not\_realised}]
+There is a group and an instance of~\eqref{eq:tut-unsound} whose
+compiled package does not realise its statement, over any $\Delta$,
+with escape $\mathsf{False}$.
+\end{theorem}
+
+The proof is Example~\ref{ex:cheat} carried out over a concrete
+Schnorr group: the package has a witness, so clause~(3) would give
+an environment satisfying the statement, and there is none. So
+disjointness in the lemma above is not an artefact of the proof; it
+cannot be removed.
+
+\section{The typing rules}
+\label{sec:sty}
+
+The judgement $\types{\Delta}{e}$ (\rocq{sty}) says that $e$ is well
+typed using the secret variables $\Delta$.
+
+\begin{mathpar}
+\inferrule[Leaf]
+  {\vars{\ell} \subseteq \Delta}
+  {\types{\Delta}{\ell}}
+\and
+\inferrule[Weak]
+  {\types{\Delta}{e} \\ \Delta \subseteq \Delta'}
+  {\types{\Delta'}{e}}
+\and
+\inferrule[Tensor]
+  {\types{\Delta_1}{e_1} \\ \types{\Delta_2}{e_2} \\
+   \Delta_1 \disj \Delta_2}
+  {\types{\Delta_1, \Delta_2}{e_1 \tensor e_2}}
+\and
+\inferrule[Plus]
+  {\types{\Delta}{e_1} \\ \types{\Delta}{e_2}}
+  {\types{\Delta}{e_1 \oplusop e_2}}
+\and
+\inferrule[Share]
+  {\types{\Delta_1}{e_1} \\ \types{\Delta_2}{e_2} \\
+   \Delta_1 \disj \Delta_2 \\\\
+   x_1 \in \Delta_1 \\ x_2 \in \Delta_2 \\
+   \opens{e_1}{K}{x_1}{r_1} \\ \opens{e_2}{K}{x_2}{r_2}}
+  {\types{\Delta_1, \Delta_2}{\share{K}{e_1}{e_2}}}
+\and
+\inferrule[Thr]
+  {\types{\Delta_i}{e_i} \;\; (1 \le i \le n) \\
+   \Delta_i \disj \Delta_j \;\; (i \neq j) \\
+   t \le n \le q - 1}
+  {\types{\Delta_1, \dots, \Delta_n}{\thr{t}{e_1, \dots, e_n}}}
+\end{mathpar}
+
+\paragraph{Reading the rules.}
+\textsc{Leaf}: a leaf may use its variables as often as it likes;
+inside a leaf a variable has one value by construction.
+\textsc{Tensor}: split the context. \textsc{Plus}: give the whole
+context to both branches. \textsc{Weak}: unused variables are
+allowed. \textsc{Thr}: an $n$-ary tensor, plus the bound on $n$
+from the interpolation points. \textsc{Share}: discussed in
+Section~\ref{sec:contraction}.
+
+\begin{example}[A derivation]
+$H_1 = G^x \tensor (H_2 = G^y \oplusop H_3 = G^y)$ is typed in the
+context $x, y$:
+\[
+\inferrule*[left=Tensor]
+  {\inferrule*[left=Leaf]{ }{\types{x}{H_1 = G^x}} \\
+   \inferrule*[left=Plus]
+     {\inferrule*[left=Leaf]{ }{\types{y}{H_2 = G^y}} \\
+      \inferrule*[left=Leaf]{ }{\types{y}{H_3 = G^y}}}
+     {\types{y}{H_2 = G^y \oplusop H_3 = G^y}}}
+  {\types{x, y}{H_1 = G^x \tensor (H_2 = G^y \oplusop H_3 = G^y)}}
+\]
+The two branches of $\oplusop$ share $y$, and that is fine.
+\end{example}
+
+\begin{example}[No derivation]
+Try the same for~\eqref{eq:tut-unsound},
+$C = G^x \tensor (H_1 = G^x \oplusop H_2 = G^x)$. The last rule
+must be \textsc{Tensor} (possibly after \textsc{Weak}), with
+contexts $\Delta_1 \ni x$ for the left leaf and $\Delta_2 \ni x$ for
+the right side, since each side mentions $x$. Then
+$\Delta_1 \disj \Delta_2$ fails. There is no derivation in any
+context; this is \rocq{unsound\_untypable}.
+\end{example}
+
+\subsection{Adequacy}
+
+\begin{theorem}[\rocq{sty\_adequate}]
+\label{thm:tut-sty}
+If $\types{\Delta}{e}$ then
+$\realises{\Delta}{\pkg{e}}{\sem{e}}{\brk{e}}$.
+\end{theorem}
+
+In words: for a well-typed expression, the protocol proves the
+statement that was written, up to the escape. The proof is an
+induction on the derivation with one lemma per rule; the lemmas for
+\textsc{Tensor} and \textsc{Plus} are those of
+Section~\ref{sec:realises}. Consequences for a well-typed $e$:
+\begin{itemize}[nosep]
+\item if the statement holds in some environment, there is a witness
+  whose honest transcripts are always accepted
+  (\rocq{sty\_complete});
+\item the package is zero-knowledge; this is true of \emph{every}
+  expression, typed or not (\rocq{spkg\_shvzk}), which is exactly
+  why the bug is invisible;
+\item if the statement is unsatisfiable and the escape is false, any
+  prover is accepted on at most a fraction $1/q$ of the challenges
+  (\rocq{sty\_knowledge\_error}).
+\end{itemize}
+
+\subsection{Contraction, or: what the repair is}
+\label{sec:contraction}
+
+The rule \textsc{Share} is \textsc{Tensor} plus a claim that
+$x_1$ and $x_2$ are equal. Its extra premises use the notation
+\[
+  \opens{e}{K}{x}{r} \quad\text{iff}\quad
+  \text{for every $\rho$, } \sem{e}\,\rho \text{ implies }
+  K = A^{\rho(x)} B^{\rho(r)},
+\]
+read ``$e$ forces $K$ to be a commitment to $x$ with randomness
+$r$''. This is a \emph{semantic} premise: the rule takes a proof of
+it. In practice it is discharged by inspection: a leaf that contains
+the equation $K = A^x B^r$ opens $K$; a $\tensor$ opens $K$ if
+either side does; a $\oplusop$ opens $K$ if both branches do.
+
+The lemma behind the rule is where the binding argument of
+Section~\ref{sec:repair} is used once and for all.
+
+\begin{lemma}[Contraction; \rocq{realises\_contract}]
+Suppose $\realises{\Delta}{P}{S_1 \land S_2}{E}$ with
+$x_1, x_2 \in \Delta$, where $S_1$ forces
+$K = A^{\rho(x_1)} B^{\rho(r_1)}$ and $S_2$ forces
+$K = A^{\rho(x_2)} B^{\rho(r_2)}$. Then
+\[
+  \realises{\Delta}{P}
+    {\;S_1 \land S_2 \land \rho(x_1) = \rho(x_2)\;}
+    {\;E \lor \exists d.\ A = B^d}.
+\]
+\end{lemma}
+
+\begin{proof}[Proof idea]
+Soundness: a witness of $P$ gives (or $E$) an environment $\rho$
+with $S_1\,\rho \land S_2\,\rho$. Then $\rho$ opens $K$ twice. If
+$\rho(x_1) = \rho(x_2)$ the stronger statement holds in $\rho$.
+Otherwise the binding computation gives $d$ with $A = B^d$.
+Completeness is immediate, since the new statement implies the old.
+\end{proof}
+
+Look at what changed between hypothesis and conclusion. \emph{The
+package $P$ is the same.} The statement gained an equation. The
+escape gained a disjunct. So contraction is not a new protocol; it
+is a new, stronger \emph{claim} about the same protocol, and the
+claim is paid for with a weaker conclusion. This answers the first
+question of Section~\ref{sec:repair}.
+
+\begin{example}[The repaired statement, typed]
+With the commitment added to both sides,
+\[
+  \share{K}{\;(C = G^{x_1},\; K = A^{x_1} B^{r_1})\;}
+           {\;\bigl((H_1 = G^{x_2},\; K = A^{x_2} B^{r_2}) \oplusop
+                    (H_2 = G^{x_2},\; K = A^{x_2} B^{r_2})\bigr)}
+\]
+is typable by \textsc{Share} with $\Delta_1 = x_1, r_1$ and
+$\Delta_2 = x_2, r_2$ (\rocq{share\_example\_sty}). By
+Theorem~\ref{thm:tut-sty} its package realises ``both sides hold and
+$x_1 = x_2$'', with escape $\exists d.\ A = B^d$.
+\end{example}
+
+For the compiler's own rewriting, from~\eqref{eq:tut-unsound}
+to~\eqref{eq:tut-repaired}, the same lemma gives
+\rocq{repair\_realises}: for pure $\phi_0, \phi_1, \phi_2$ whose
+only shared variable is $x$, the package compiled from the repair of
+$\phi_0 \band (\phi_1 \bor \phi_2)$ passes the check and realises
+the \emph{original} statement together with the commitment
+equation, with escape $\exists d.\ A = B^d$.
+
+\subsection{The check is type checking}
+
+Statements $\phi$ embed into expressions,
+$\ulcorner \phi \urcorner$: a pure statement becomes one leaf (as
+the compiler does), otherwise $\band \mapsto \tensor$ and
+$\bor \mapsto \oplusop$.
+
+\begin{theorem}[\rocq{of\_stmt\_sty}, \rocq{sty\_of\_stmt}]
+For a well-formed $\phi$: if $\chk{\phi}$ then
+$\types{\vars{\phi}}{\ulcorner \phi \urcorner}$; and if
+$\types{\Delta}{\ulcorner \phi \urcorner}$ for some $\Delta$ then
+$\chk{\phi}$.
+\end{theorem}
+
+So the recursive function of Section~\ref{sec:bug} decides
+typability. Its two disjuncts at a conjunction are the two ways a
+conjunction can be typed: inside one leaf, or by \textsc{Tensor}.
+
+\begin{theorem}[\rocq{spkg\_compile\_agree}]
+For every $\phi$, the package $\pkg{\ulcorner \phi \urcorner}$ and
+the package the existing compiler produces for $\phi$ have equal
+component types and pointwise equal components.
+\end{theorem}
+
+The second theorem has no hypothesis: the type system is not a new
+compiler. It is a new account of when the old compiler's output
+means what was written.
+
+\section{Hiding}
+\label{sec:hiding}
+
+The repair publishes $K$, and its responses use $r$. Does the
+repaired protocol leak the shared secret? Recall the second question
+of Section~\ref{sec:repair}: the escape $\exists d.\ A = B^d$ is
+always true in a cyclic group. The answer is that the same
+proposition has two roles.
+
+\begin{itemize}
+\item \emph{Binding} fails when the prover \emph{knows} $d$. The
+  theorems say: you get the statement, \emph{or} the relation
+  holds. Whether knowing $d$ is hard is a computational assumption
+  that is \emph{not} formalised; the development states exactly
+  what follows when the relation is false, and stops there.
+\item \emph{Hiding} holds when $d$ \emph{exists}.
+\end{itemize}
+
+\begin{theorem}[\rocq{pedersen\_hiding}]
+If $A = B^d$ then, for uniform $r$, the distribution of $A^x B^r$
+is the same for every $x$.
+\end{theorem}
+
+The proof is the bijection $r \mapsto r + d(x - x')$ on the
+randomness. That covers $K$ alone. A verifier sees more: the
+commitment \emph{and} the transcript of the proof about it, and the
+two are correlated through $r$.
+
+\begin{theorem}[\rocq{repair\_run\_hiding}]
+Suppose $A = B^d$. Fix a challenge $c$. The joint distribution of
+$(K, a, z)$, where $r$ is uniform, $K = A^x B^r$ and $(a, z)$ is the
+honest prover's announcement and response for the repaired
+statement with commitment $K$, is the same as the distribution of
+$(K, a, z)$ where $K = A^{x'} B^r$ for \emph{any} $x'$ and $(a, z)$
+is the simulator's output.
+\end{theorem}
+
+The second distribution mentions no witness, so it is a simulator
+for the verifier's whole view. The proof has two steps. For each
+fixed $r$, zero-knowledge of the package replaces the honest
+transcript by the simulated one. The simulated transcript depends on
+the secret only through $K$, so the hiding theorem, in a form that
+allows an arbitrary continuation that sees only the commitment
+(\rocq{pedersen\_hiding\_cont}), replaces $x$ by $x'$. The general
+form (\rocq{run\_hiding}) is for any family of packages indexed by a
+commitment. The limits of this theorem are listed in
+Section~\ref{sec:notproved}.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\part{More than three moves}
+
+\section{Why more rounds, and what changes}
+\label{sec:why-rounds}
+
+A Schnorr-style proof about a vector of $n$ secrets sends a response
+of $n$ field elements. \emph{Compressed} $\Sigma$-protocols
+(Attema and Cramer; the same folding idea as in Bulletproofs) do not
+send that response. They replace it by a \emph{proof of knowledge of
+the response}, which takes $\log_2 n$ further rounds and sends
+$O(\log n)$ elements. The cost is that the protocol is no longer
+three moves and special soundness no longer means ``two
+transcripts''.
+
+In a protocol with $n$ verifier coins, the extractor rewinds at
+every coin. If it needs $k_i$ different answers at the $i$-th coin,
+it needs a \emph{tree} of transcripts, branching $k_i$-fold at
+level $i$. The protocol is then called
+$(k_1, \dots, k_n)$-special-sound. Ordinary special soundness is the
+case $n = 1$, $k_1 = 2$. The numbers $k_i$ are the \emph{arities}.
+The plan of this part is to put the list of arities into the type
+of a protocol term, so that composing terms composes arities, and
+one theorem turns the arity list into security bounds.
+
+\section{Shapes and trees}
+\label{sec:shapes}
+
+\subsection{Shapes: the verifier's view}
+
+A \emph{shape} describes a protocol from the verifier's side only:
+\[
+  S \;::=\; \ssend{a{:}A}{S}
+     \;\mid\; \scoin{c}{S}
+     \;\mid\; \sdone{b}
+\]
+``The prover sends $a$ of type $A$, then continue as $S$ (which may
+depend on $a$)''; ``the verifier sends a coin $c \in \F$, then
+continue''; ``stop with verdict $b$'', a Boolean that may depend on
+everything before. A shape has no prover, no simulator and no
+relation. The shape of a package is
+$\ssend{a}{\scoin{c}{\ssend{z}{\sdone{\mathsf{verify}(a,c,z)}}}}$.
+
+A \emph{transcript} of a shape gives a value for each move; it is
+\emph{accepted} when the verdict reached is true. Because the type
+of a later message may depend on earlier values, the type of
+transcripts is defined by recursion on the shape. In the
+development a shape is indexed by its list of move directions
+(\file{Session.v}), so the number of coins is visible in its type.
+
+\subsection{Trees of runs}
+
+Let $\ks = k_1, \dots, k_n$, one positive number per coin of $S$. A
+\emph{$\ks$-tree} of $S$ is what you get by rewinding:
+\begin{itemize}[nosep]
+\item at a prover move, one child, labelled with the message;
+\item at the $i$-th coin, a list of children, each labelled with a
+  coin value;
+\item at the end, a leaf.
+\end{itemize}
+It is \emph{well formed} when the list at the $i$-th coin has
+exactly $k_i$ children with pairwise distinct coins, and
+\emph{accepting} when every root-to-leaf path is an accepted
+transcript.
+
+\begin{example}
+For a package and $\ks = 2$ a well-formed tree is one announcement
+with two children $(c, z)$ and $(c', z')$, $c \neq c'$: the two
+transcripts of special soundness. For arities $2, 3$ a tree has
+$2$ subtrees at the first coin, each with its own next prover
+message and $3$ children at the second coin: $6$ leaves.
+\end{example}
+
+\begin{definition}[\rocq{proto\_sound}]
+A shape $S$ is \emph{$\ks$-sound for} a proposition $R$ when the
+existence of a well-formed accepting $\ks$-tree of $S$ implies $R$.
+\end{definition}
+
+\label{sec:props}
+As with packages, $R$ is a proposition and no extractor function is
+built. This is deliberate. It lets $R$ be ``a witness exists''
+(Schnorr), or ``a witness exists or the bases are related'' (the
+repair), or ``if the generators are unrelated then a witness
+exists'' (the pivot below), without changing the definition.
+
+\section{Protocol terms}
+\label{sec:terms}
+
+There are six ways to build a term (\rocq{prot}).
+\begin{description}
+\item[$\psig{e}$] Run the package of a $\Sigma$-expression $e$.
+  Arity list: $2$.
+\item[$\pseq{e}{t}{\pi}$] Run the package of $e$, call its
+  transcript $t$, and continue with $\pi$, which may depend on $t$.
+  Arity list: $2$ followed by that of $\pi$.
+\item[$\pprim{M}$] A \emph{primitive}: a shape supplied with its own
+  prover, simulator, relation and proofs of soundness (at a declared
+  arity list), completeness and zero-knowledge. The multi-round
+  analogue of a package, for protocols proved correct elsewhere.
+\item[$\pfin{A}{\mathit{chk}}$] A last message of type $A$,
+  accepted when a decidable check holds of it. No coins: empty
+  arity list.
+\item[$\pcoin{k}{c}{\pi}$] The verifier sends a coin $c$, declared
+  to have arity $k$; the rest $\pi$ depends on $c$. Arity list: $k$
+  followed by that of $\pi$.
+\item[$\pred{k}{\sigma}{a\,c}{\pi}$] A \emph{reduction stage}: the
+  prover sends a message $a$ computed by the stage $\sigma$, the
+  verifier sends a coin $c$ of arity $k$, and the rest depends on
+  both. A stage is the prover's side of one round: types of
+  message, witness and randomness, a randomness distribution, a
+  function computing the message, and a relation on witnesses.
+\end{description}
+
+A term denotes a shape $\shape{\pi}$, by the obvious recursion.
+Binding is by functions of the host logic: the continuation of
+$\pseq{e}{t}{\pi}$ is literally a Rocq function from transcripts to
+terms. The arity list is an index of the type of terms, so all
+instances of a continuation have the same arity list by typing.
+
+\begin{remark}
+The arity written on a coin does \emph{not} appear in the shape.
+The verifier does nothing with it. It is a \emph{claim} about how
+many answers an extractor needs there, and the typing rules are
+what justify the claim.
+\end{remark}
+
+\subsection{The judgement and its rules}
+
+\[
+  \ptypes{\Delta}{\pi}{R}{\ks}
+\]
+``With secret variables $\Delta$, the term $\pi$ is a proof of
+knowledge for the proposition $R$ at arities $\ks$'' (\rocq{pty}).
+Write $\sat{e}$ for $(\exists \rho.\ \sem{e}\,\rho) \lor \brk{e}$.
+
+\begin{mathpar}
+\inferrule[Sig]
+  {\types{\Delta}{e}}
+  {\ptypes{\Delta}{\psig{e}}{\sat{e}}{2}}
+\and
+\inferrule[Prim]
+  { }
+  {\ptypes{\Delta}{\pprim{M}}{R_M}{\ks_M}}
+\and
+\inferrule[Fin]
+  { }
+  {\ptypes{\Delta}{\pfin{A}{\mathit{chk}}}
+     {\exists z.\, \mathit{chk}\;z}{\cdot}}
+\and
+\inferrule[Seq]
+  {\types{\Delta_1}{e} \\
+   \forall t.\;\; \ptypes{\Delta_2}{\pi}{R'(t)}{\ks}}
+  {\ptypes{\Delta_1, \Delta_2}{\pseq{e}{t}{\pi}}
+     {\sat{e} \land \exists t.\, \mathsf{ok}_e(t) \land R'(t)}
+     {2, \ks}}
+\and
+\inferrule[Coin]
+  {\forall c.\;\; \ptypes{\Delta}{\pi}{R'(c)}{\ks} \\
+   1 \le k \\\\
+   \forall c_1, \dots, c_k \text{ pairwise distinct}.\;\;
+     R'(c_1) \land \dots \land R'(c_k) \Rightarrow R}
+  {\ptypes{\Delta}{\pcoin{k}{c}{\pi}}{R}{k, \ks}}
+\and
+\inferrule[Red]
+  {\forall a\, c.\;\; \ptypes{\Delta}{\pi}{R'(a, c)}{\ks} \\
+   1 \le k \\\\
+   \forall a.\; \forall c_1, \dots, c_k \text{ pairwise distinct}.\;\;
+     R'(a, c_1) \land \dots \land R'(a, c_k) \Rightarrow R}
+  {\ptypes{\Delta}{\pred{k}{\sigma}{a\,c}{\pi}}{R}{k, \ks}}
+\and
+\inferrule[Sub]
+  {\ptypes{\Delta}{\pi}{R}{\ks} \\ R \Rightarrow R'}
+  {\ptypes{\Delta}{\pi}{R'}{\ks}}
+\end{mathpar}
+
+\paragraph{Sig.} Embeds Part~II: a well-typed expression is a term
+of arity $2$ for ``the statement is satisfiable, or the escape''.
+
+\paragraph{Coin and Red: where arities come from.} The last premise
+of each is the special soundness of \emph{one round}, written as an
+implication between propositions. It says: if what the
+\emph{rest} of the protocol proves holds at $k$ different values of
+this coin (and, for \textsc{Red}, the same prover message $a$), then
+what \emph{this} term proves holds. For Schnorr, read backwards,
+this is ``from two responses to two challenges with one
+announcement, a witness''. The rule lets you prove a multi-round
+protocol sound \emph{one round at a time}: one lemma per round,
+each about a single coin, and the rule stacks them.
+
+These premises are proof obligations in Rocq. The rules do not
+decide them, so type checking a term that uses \textsc{Coin} or
+\textsc{Red} is not automatic. What the calculus contributes is how
+the obligations combine and what the combination yields.
+
+\paragraph{Seq.} The continuation is typed for \emph{every}
+transcript $t$; the conclusion says that the first stage's statement
+holds and that for \emph{some} accepted $t$ the continuation's
+proposition holds. Unlike \textsc{Tensor}, \textsc{Seq} does not
+ask $\Delta_1$ and $\Delta_2$ to be disjoint. This is not an
+oversight. The conclusion is a conjunction of two separately
+quantified statements; it does not claim that the two stages know a
+\emph{common} secret, so there is no claim that sharing could
+falsify.
+
+\paragraph{Prim, Fin, Sub.} A primitive brings its own proof.
+A final message proves that something passing the check exists (the
+message itself). \textsc{Sub} weakens the proposition.
+
+\section{Adequacy: one theorem, four conclusions}
+\label{sec:adequacy}
+
+Completeness needs the honest prover, so two more notions are
+defined by recursion on terms. A \emph{witness family} for $\pi$ is
+a witness for the first stage together with, for each value of that
+stage's randomness, a witness family for the rest. The dependence
+on randomness is essential: after a masking round the ``witness''
+of the next round is the masked value, and after a fold it is the
+folded vector. A family is \emph{valid} when each component
+satisfies its stage's relation. The \emph{honest run}
+$\real{\pi}{\vec{c}}{w}$ is the distribution on transcripts obtained
+by sampling each stage's randomness, with the coins fixed to
+$\vec{c}$.
+
+\begin{theorem}[\rocq{adequacy}]
+\label{thm:tut-adequacy}
+Suppose $\ptypes{\Delta}{\pi}{R}{\ks}$ with $\ks = k_1, \dots, k_n$
+and $q = |\F|$.
+\begin{enumerate}
+\item \emph{Completeness.} For a valid witness family, every
+  transcript in the support of the honest run is accepted.
+\item \emph{Special soundness.} $\shape{\pi}$ is $\ks$-sound for
+  $R$.
+\item \emph{Knowledge error.} If $R$ is false and every
+  $k_i \le q$, every deterministic prover is accepted on at most
+  $q^n - \prod_i (q - k_i + 1)$ of the $q^n$ coin vectors.
+\item \emph{Extraction cost.} Every well-formed $\ks$-tree has
+  $\prod_i k_i$ leaves.
+\end{enumerate}
+\end{theorem}
+
+\subsection{Soundness, by induction on the derivation}
+
+For \textsc{Coin}: a well-formed accepting tree of
+$\pcoin{k}{c}{\pi}$ is $k$ accepting subtrees at distinct coins
+$c_1, \dots, c_k$. By the induction hypothesis each gives
+$R'(c_j)$. The rule's premise gives $R$. \textsc{Red} is the same
+below a message $a$.
+
+For \textsc{Seq} the tree is used twice. Cut it after its first
+three moves: what remains is an announcement with two
+(challenge, response) children, a $2$-tree of the package of $e$,
+which gives $\sat{e}$ by Part~II. Then follow \emph{one} of the two
+branches: it is an accepted transcript $t$ of the first stage with a
+$\ks$-tree of the continuation at $t$ hanging below, which gives
+$R'(t)$.
+
+\subsection{The knowledge error, with its proof}
+\label{sec:kerr}
+
+Part~3 is a counting statement, and the count is worth
+understanding. A \emph{deterministic prover} chooses each message as
+a function of the coins seen so far. Assume $R$ is false; then by
+part~2 there is \emph{no} well-formed accepting tree against this
+prover.
+
+\emph{One coin, arity $k$.} If the prover were accepted on $k$
+distinct coin values, those $k$ transcripts would form a tree. So
+it is accepted on at most $k - 1$ of the $q$ values:
+$q - (q - k + 1)$.
+
+\emph{Many coins.} Write $P' = \prod_{i \ge 2} (q - k_i + 1)$ and
+call a value $c$ of the first coin \emph{heavy} if, after $c$, the
+prover is accepted on more than $q^{n-1} - P'$ of the remaining
+coin vectors. By the induction hypothesis (read contrapositively),
+below a heavy value there is a well-formed accepting tree for the
+rest. If there were $k_1$ heavy values, those $k_1$ subtrees would
+form a tree for the whole protocol, which does not exist. So at
+most $k_1 - 1$ values are heavy. A heavy value contributes at most
+$q^{n-1}$ accepting vectors, any other at most $q^{n-1} - P'$:
+\[
+  (k_1 - 1)\, q^{n-1} + (q - k_1 + 1)(q^{n-1} - P')
+  \;=\; q^n - (q - k_1 + 1)\, P'
+  \;=\; q^n - \prod_{i}(q - k_i + 1).
+\]
+Dividing by $q^n$, the acceptance probability over uniform coins is
+at most
+\[
+  1 - \prod_{i=1}^{n}\Bigl(1 - \frac{k_i - 1}{q}\Bigr)
+  \;\approx\; \frac{\sum_i (k_i - 1)}{q}
+  \quad\text{for large } q.
+\]
+
+\begin{example}
+One $\Sigma$-protocol: $k = 2$, bound $1/q$. Two in sequence,
+arities $2, 2$: $1 - (1 - 1/q)^2 = (2q - 1)/q^2$; in the running
+group, $21/121$. The compressed pivot below, arities
+$2, 2, 3, \dots, 3$ with $\mu$ threes:
+$1 - (1 - 1/q)^2 (1 - 2/q)^\mu \approx (2\mu + 2)/q$.
+\end{example}
+
+\paragraph{What this is and is not.} It is the combinatorial core
+of the knowledge-soundness theorem for special-sound multi-round
+protocols. It is not that theorem: there is no extractor algorithm,
+no running time, no bounded adversary. The statement is that a
+prover for a false $R$ is rarely accepted.
+
+\paragraph{Non-vacuity.} Part~1 would be empty if honest runs had
+empty support. \rocq{honest\_run\_accepted} shows that when every
+stage has some randomness to draw, a valid witness family has an
+accepted honest run.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\part{Zero-knowledge}
+
+\section{Why a second judgement}
+\label{sec:zk-why}
+
+Adequacy says nothing about zero-knowledge, and no theorem of the
+form ``well-typed terms are zero-knowledge'' is possible, because
+two term formers reveal their witness on purpose.
+
+\begin{itemize}
+\item $\pfin{A}{\mathit{chk}}$ sends its witness. Its transcript
+  \emph{is} the witness.
+\item A fold round of a compressed protocol sends messages computed
+  deterministically from its witness, and what follows it ends in
+  opening the folded witness.
+\end{itemize}
+Both are well typed, and both are wanted. Compression works
+precisely because the thing being proved, knowledge of a response
+$z'$, concerns a value that the uncompressed protocol would have
+sent in the clear. The response is already masked; proving
+knowledge of it need not hide it again.
+
+So zero-knowledge of a compressed protocol has a particular
+structure: \emph{one round masks, and everything after it is a
+non-zero-knowledge proof about the masked value}. The second
+judgement is built to express that.
+
+\section{The judgement and its rules}
+\label{sec:zk}
+
+\begin{definition}[\rocq{zk}]
+Let $V$ be a class of witness families of $\pi$. The term $\pi$ is
+\emph{zero-knowledge on $V$}, written $\zk{\pi}{V}$, when there is
+a simulator $\mathsf{sim}$, from coin lists to distributions on
+transcripts, such that for all $\vec{c}$ and all $w \in V$
+\[
+  \real{\pi}{\vec{c}}{w} \;\deq\; \mathsf{sim}(\vec{c}).
+\]
+\end{definition}
+
+The simulator sees only the coins. One simulator serves every
+witness in the class, so all of them produce the same transcript
+distribution. This is special honest-verifier zero-knowledge, and it
+is perfect (the distributions are equal, not merely close).
+
+\paragraph{Why the class $V$.} The compressed protocol is
+zero-knowledge for the witness families an \emph{honest} prover
+uses, where each fold round's witness is the folding of the previous
+one. An arbitrary valid family could use a different opening at a
+fold round, with different messages. The judgement records for
+which families the claim is made.
+
+\paragraph{The rules.}
+\begin{itemize}
+\item \textsc{Z-Sig}, \textsc{Z-Prim}: a package and a primitive are
+  zero-knowledge on their valid witnesses, by their own laws.
+\item \textsc{Z-Seq}: if the continuation is zero-knowledge at every
+  transcript, so is $\pseq{e}{t}{\pi}$. The simulator runs the
+  simulator of $e$, then the simulator of the continuation at the
+  simulated transcript.
+\item \textsc{Z-Coin}: a coin is passed through.
+\item \textsc{Z-Sub}: zero-knowledge on $V$ implies it on any
+  smaller class.
+\item \textsc{Z-Hide}: the rule for a masking round, explained next.
+\end{itemize}
+
+\subsection{The mask rule}
+
+\textsc{Z-Hide} applies to a reduction stage
+$\pred{k}{\sigma}{a\,c}{\pi}$. Its user chooses a value that the
+stage ``hands on'', $\mathsf{nxt}(w, r, c)$, computed from the
+witness $w$, the stage's randomness $r$ and the coin, and proves two
+things.
+
+\begin{enumerate}
+\item \emph{The handed-on value hides the witness.} Over the
+  stage's randomness, $\mathsf{nxt}(w, r, c)$ has a distribution
+  $D'$ that does not depend on $w$.
+\item \emph{The handed-on value determines the view.} The stage's
+  message together with the honest run of the rest is distributed
+  as $S(\mathsf{nxt}(w, r, c))$ for some fixed $S$.
+\end{enumerate}
+The conclusion is that the stage is zero-knowledge on $V$,
+\emph{whatever the rest is}. The simulator samples the value from
+$D'$ and applies $S$. Nothing is assumed about zero-knowledge of
+the rest.
+
+\begin{example}[Schnorr as a masking round]
+Take the stage ``send $a = G^s$'' with randomness $s$, and let the
+rest be ``send $z$ and check $G^z = a H^c$'', which is a
+$\mathsf{fin}$ and reveals its witness $z$. Hand on
+$\mathsf{nxt}(x, s, c) = s + cx$. Premise~1: it is uniform whatever
+$x$ is. Premise~2: the announcement is $G^{z} H^{-c}$, a function of
+the handed-on value $z$, and the rest just sends $z$. The simulator
+\textsc{Z-Hide} produces, ``sample $z$, solve for $a$'', is the
+Schnorr simulator of Section~\ref{sec:schnorr}.
+\end{example}
+
+The idea is not new: the \textsf{sigma} library of zkSecurity proves
+a composition theorem of this form for its reductions. What the
+paper adds is the rule's place in a calculus, next to rules for
+$\Sigma$-stages and coins, with the class $V$ explicit.
+
+\subsection{What holds in general}
+
+\begin{theorem}[\rocq{prot\_shvzk}]
+A term built only from $\psig{e}$, $\pseq{e}{t}{\pi}$ and
+$\pprim{M}$ is zero-knowledge on all its valid witness families.
+\end{theorem}
+
+No typing derivation is needed. In particular every compiled
+statement is zero-knowledge, \emph{including the unsound one}. That
+is the other half of the story of Section~\ref{sec:bug}: the bug
+breaks soundness and leaves zero-knowledge intact.
+
+For terms using $\mathsf{fin}$, $\mathsf{coin}$ or $\mathsf{red}$
+zero-knowledge is derived case by case with \textsc{Z-Coin},
+\textsc{Z-Hide} and \textsc{Z-Sub}.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\part{A full example and the mechanisation}
+
+\section{The compressed pivot, round by round}
+\label{sec:pivot}
+
+\subsection{The statement}
+
+Fix generators $g_1, \dots, g_n, h$ and a linear form
+$L : \F^n \to \F$. Write $g^z = \prod_i g_i^{z_i}$. The prover
+knows a vector $z$ with
+\[
+  g^z = P \quad\text{and}\quad L(z) = y
+\]
+for public $P$ and $y$: ``the vector committed in $P$ satisfies a
+linear constraint''. Many statements reduce to this one, which is
+why it is called the \emph{pivot}.
+
+Call a \emph{state} $s$ a tuple of generators $g_s$, an auxiliary
+generator $h_s$, a form $L_s$ and a target $T_s$, and say $z$
+\emph{opens} $s$ when $g_s^{\,z} \cdot h_s^{\,L_s(z)} = T_s$. Write
+$\mathsf{open}(s)$ for ``some $z$ opens $s$''.
+
+\subsection{Round 1: two equations become one (arity 2)}
+
+The verifier sends $c$. The new state $s_c$ has form $c \cdot L$ and
+target $P \cdot h^{c y}$; a witness $z$ of the pivot opens it, since
+$g^z h^{c L(z)} = P h^{cy}$.
+
+\emph{Why arity 2.} Suppose $z_1$ opens $s_{c_1}$ and $z_2$ opens
+$s_{c_2}$ with $c_1 \neq c_2$. If $z_1 = z_2 = z$, dividing the two
+equations gives $h^{(c_1 - c_2)(L(z) - y)} = 1$, so $L(z) = y$, and
+then $g^z = P$: a witness. If $z_1 \neq z_2$, the two equations give
+a non-trivial multiplicative relation among $g_1, \dots, g_n, h$.
+So two coins give ``a witness, or a relation among the
+generators'', which the development states as
+\[
+  R_{\mathsf{pivot}} \;=\;
+  (\text{no non-trivial relation among the generators})
+  \Rightarrow \exists z.\ g^z = P \land L(z) = y .
+\]
+This is lemma \rocq{pivot\_sound}, and the premise of \textsc{Coin}
+with $k = 2$.
+
+\subsection{Round 2: the mask (arity 2)}
+
+Exactly Schnorr for the homomorphism $z \mapsto g^z h^{L_s(z)}$,
+except that the response is not sent. The prover sends
+$A = g^r h^{L_s(r)}$ for a uniform vector $r$; the verifier sends
+$c'$; the masked response would be $z' = r + c' z$, and it opens
+the state $s' = s[T := A \cdot T^{c'}]$.
+
+\emph{Why arity 2.} If $z'_1$ opens $s[T := A T^{c_1}]$ and $z'_2$
+opens $s[T := A T^{c_2}]$, then $(z'_1 - z'_2)/(c_1 - c_2)$ opens
+$s$, by the Schnorr computation. This is \rocq{mask\_extract}, the
+premise of \textsc{Red} with $k = 2$.
+
+\subsection{Rounds 3 to $\mu + 2$: folding (arity 3)}
+
+Now the prover must show it knows an opening $z'$ of $s'$, a vector
+of dimension $N = 2^\mu$ (the state is padded to a power of two).
+One fold round halves the dimension. In Attema and Cramer's
+presentation, split everything into left and right halves,
+$z = (z_L, z_R)$, $g = (g_L, g_R)$, $L = (L_L, L_R)$. The prover
+sends the two ``cross terms''
+\[
+  a = g_R^{\,z_L} h^{L_R(z_L)}, \qquad
+  b = g_L^{\,z_R} h^{L_L(z_R)} .
+\]
+The verifier sends $c$. The folded state has generators
+$g_L^{\,c} \cdot g_R$ (componentwise), form $c L_L + L_R$ and target
+$a \cdot T^{c} \cdot b^{c^2}$; the folded opening is
+$z_L + c\, z_R$. Expanding
+$(g_L^{c} g_R)^{z_L + c z_R}\, h^{(cL_L + L_R)(z_L + c z_R)}$ and
+collecting powers of $c$ gives exactly $a \cdot T^c \cdot b^{c^2}$,
+so the folded vector opens the folded state. (The development uses
+the functions of the library it builds on; the formulas there may
+differ in presentation from these, but the argument has this form.)
+
+\emph{Why arity 3.} The target is \emph{quadratic} in the coin.
+From openings of the folded state at three distinct coins one
+solves a $3 \times 3$ Vandermonde system and recovers an opening of
+$T$, the coefficient of $c^1$. Two coins are not enough to pin down
+a quadratic. This is \rocq{cstep\_sound}, the premise of
+\textsc{Red} with $k = 3$.
+
+After $\mu$ folds the opening is a single field element. The prover
+sends it and the verifier checks it: a $\mathsf{fin}$, with lemma
+\rocq{cbase\_sound}.
+
+\subsection{The term and its derivation}
+
+\begin{align*}
+  \mathsf{pivot} &= \pcoin{2}{c}{\;
+      \pred{2}{\mathsf{mask}_{s_c}}{A\,c'}{\;
+        \mathsf{fold}_\mu(s_c[T := A \cdot T^{c'}])}} \\
+  \mathsf{fold}_0(s) &= \pfin{\F}{\mathsf{base}_s} \\
+  \mathsf{fold}_{m+1}(s) &=
+      \pred{3}{\mathsf{fold}_s}{(a, b)\,c}{\;
+        \mathsf{fold}_m(\mathsf{step}(s, a, b, c))}
+\end{align*}
+The derivation uses \textsc{Fin} and \textsc{Sub} at the bottom,
+\textsc{Red} with $k = 3$ at each fold (by induction on $\mu$),
+\textsc{Red} with $k = 2$ at the mask and \textsc{Coin} with
+$k = 2$ at the top. Each rule instance consumes one of the four
+lemmas above. The result (\rocq{pty\_pivot'}):
+\[
+  \ptypes{\Delta}{\mathsf{pivot}}{R_{\mathsf{pivot}}}
+         {2, 2, \underbrace{3, \dots, 3}_{\mu}} .
+\]
+
+\subsection{Reading off the consequences}
+
+Feed this judgement to Theorem~\ref{thm:tut-adequacy}.
+\begin{itemize}
+\item \emph{Knowledge error} (\rocq{pivot\_knowledge\_error'}): if
+  the generators are unrelated and no witness exists, a prover is
+  accepted with probability at most
+  $1 - (1 - 1/q)^2 (1 - 2/q)^\mu$.
+\item \emph{Extraction cost} (\rocq{pivot\_cost'}): a tree has
+  $2 \cdot 2 \cdot 3^\mu = 4 \cdot 3^\mu$ leaves. With
+  $\mu = \log_2 n$ this is $4\, n^{\log_2 3}$, polynomial in $n$.
+\item \emph{Completeness} (\rocq{pivot\_complete'},
+  \rocq{pivot\_run\_accepted}): the honest witness family (the
+  padded $z$ at the mask, the folded opening at each fold) is valid
+  and its run is accepted.
+\end{itemize}
+The point is what was \emph{not} needed: no proof about the pivot as
+a whole, and no induction over its tree of runs. Four lemmas, each
+about one round and one coin, and a general theorem.
+
+\subsection{Zero-knowledge of the pivot}
+
+Two rule instances (\rocq{zk\_pivot'}): \textsc{Z-Coin} for the
+first coin, \textsc{Z-Hide} at the mask. The handed-on value is
+$z' = r + c' z$. Premise~1 holds because $r \mapsto r + c' z$ is a
+bijection, so $z'$ is uniform. Premise~2 holds because
+$A$ is determined by $z'$, $c'$ and the state (solve the
+verification equation for $A$), and every fold message and the
+final opening are deterministic functions of $z'$
+(\rocq{mask\_msg\_determined}). The simulator: sample $z'$, solve
+for $A$, run the honest folds on $z'$. Nothing is proved about the
+fold rounds, and nothing needs to be. The class is the honest
+witness families.
+
+\subsection{Is the term really the pivot?}
+
+The development also contains the pivot written directly as a
+primitive with its soundness proved as a whole. The two shapes are
+shown to have the same moves and pointwise equal continuations
+(\rocq{pivot\_shape}), using a relation on shapes instead of
+equality, because equality of the two would need function
+extensionality.
+
+\section{The smaller case studies}
+\label{sec:cases}
+
+\begin{description}
+\item[The repaired statement.] The sharing example of
+  Section~\ref{sec:contraction} as a term: knowledge error $1/q$
+  unless the statement with its equality holds or the bases are
+  related (\rocq{share\_example\_term}).
+\item[Inequality.] To prove $L(x) \neq 0$ the compiler commits to
+  $v = L(x)$ as $C = A^{v} B^r$ and proves knowledge of $j, s$ with
+  $A = C^j B^s$. If $v \neq 0$, $j = 1/v$ works. Conversely, from
+  $A = C^j B^s = A^{vj} B^{rj + s}$ either $vj = 1$, so $v \neq 0$,
+  or $A$ is a power of $B$. The lowered statement is a single leaf
+  and needs no sharing rule, but its meaning still carries an
+  escape (\rocq{neq\_realises}). This shows the escape in
+  Definition~\ref{def:tut-realises} is not only for contraction.
+\item[A ballot disjunction.] $H_1 = G^x \oplusop H_2 = G^y$ over the
+  2048-bit group used by the Helios voting system: typable,
+  realised with no escape, zero-knowledge, and its transcripts do
+  not depend on which branch was proved
+  (\rocq{helios\_realises}, \rocq{helios\_branch\_hiding}).
+\item[Threshold.] Two out of three discrete logarithms
+  (\rocq{thr\_example\_sty}).
+\end{description}
+
+\section{How it is mechanised}
+\label{sec:mech}
+
+\subsection{Distributions}
+
+A finite distribution on $A$ is a \emph{list} of pairs of an outcome
+and a rational weight (\rocq{dist}), with monadic $\mathsf{Ret}$
+and $\mathsf{Bind}$. Two distributions are equivalent,
+$d \deq d'$ (\rocq{dist\_equiv}), when one list is a
+\emph{permutation} of the other. This is finer than equality of
+probabilities: the list $[(a, \tfrac12), (a, \tfrac12)]$ is not
+equivalent to $[(a, 1)]$.
+
+Consequences: every zero-knowledge statement is in this stronger
+sense, and every simulation proof must exhibit a \emph{bijection}
+on randomness (as with $r \mapsto r + c'z$). The benefit is that
+``equivalent distributions stay equivalent after binding the same
+continuation'' is a lemma about permutations of lists, with no
+measure theory. That lemma is what \textsc{Z-Seq} and
+\textsc{Z-Hide} rest on.
+
+\subsection{Dependent types}
+
+Terms are an inductive family indexed by a list of directions and a
+list of arities, with continuations as Rocq functions. Ill-formed
+protocols cannot be written: there is no coin without an arity, and
+no continuation whose arity list depends on the transcript. The
+costs are that transcripts, witness families and trees are types
+computed by recursion and involve dependent pairs, and that two
+terms for the same protocol need not be \emph{equal} without
+function extensionality. The development does not assume it; where
+shapes must be compared it uses a relation that asks continuations
+to agree pointwise, and proves soundness invariant under it
+(\rocq{peq\_sound}).
+
+\subsection{Assumptions}
+
+The calculus declares no axiom and has no admitted proof. For the
+theorems named in this tutorial, \texttt{Print Assumptions} reports
+``Closed under the global context'', except the ballot-disjunction
+theorems, which inherit the standard library's axioms for 63-bit
+machine integers through the primality certificates of the 2048-bit
+group. The hypotheses are explicit section variables: a field and a
+group with decidable equality, the vector-space laws, a
+duplicate-free list enumerating the field, and distinct names for
+the declared secrets.
+
+\subsection{Where things are}
+\label{sec:map}
+
+All paths are under \file{src/}. The file \file{THEOREMS.md} at the
+root of the repository is the complete map.
+
+\begin{center}
+\small
+\begin{tabular}{ll}
+\toprule
+Idea & File \\
+\midrule
+Packages (\rocq{sigma\_pkg}) & \file{Typed/Package.v} \\
+Shapes, directions & \file{Typed/Session.v} \\
+Trees, \rocq{proto\_sound} & \file{Typed/Tree.v} \\
+Knowledge-error count & \file{Typed/Knowledge.v} \\
+And, or, threshold on packages &
+  \file{Typed/RuleAnd.v}, \file{RuleOr.v}, \file{RuleThresh.v} \\
+Sequencing, rewinding & \file{Typed/RuleSeq.v}, \file{RuleRewind.v} \\
+\rocq{realises}, gluing, contraction & \file{Typed/RuleLinear.v} \\
+Realisation for thresholds & \file{Typed/RuleLinearThresh.v} \\
+The check as typing, the repair & \file{Typed/Linear.v},
+  \file{Typed/DslTyped.v} \\
+$\Sigma$-expressions, \rocq{sty}, \rocq{sty\_adequate} &
+  \file{Typed/Syntax.v} \\
+Agreement with the compiler & \file{Typed/Agree.v} \\
+Necessity of the split & \file{Examples/LinearNecessity.v} \\
+Hiding & \file{Typed/PedersenHiding.v}, \file{RepairHiding.v} \\
+Terms, \rocq{pty}, \rocq{adequacy}, \rocq{zk} &
+  \file{Typed/Calculus.v} \\
+The pivot & \file{Typed/PivotTyped.v}, \file{PivotTerm.v},
+  \file{PivotDerived.v} \\
+One-round lemmas of the pivot &
+  \file{GeneralisedSigma/CompressedProtocol.v} \\
+ & \file{GeneralisedSigma/CompressedPivot.v} \\
+Inequality & \file{Typed/NeqTyped.v} \\
+Examples & \file{Typed/SyntaxExamples.v},
+  \file{Examples/TypedHelios.v} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+To check everything, run \texttt{dune build} at the root of the
+repository.
+
+\section{What is not proved}
+\label{sec:notproved}
+
+The words ``calculus'', ``sound'' and ``zero-knowledge'' suggest
+more than is established. The following are \emph{not} in the
+development.
+
+\begin{itemize}
+\item \textbf{No operational semantics.} Terms have a denotation (a
+  shape, a prover, a simulator). There is no reduction relation, so
+  no subject reduction or progress.
+\item \textbf{Type checking is decidable only for compiled
+  statements.} The side condition of \textsc{Share}, the round
+  premises of \textsc{Coin} and \textsc{Red}, the implication of
+  \textsc{Sub} and the premises of \textsc{Z-Hide} are propositions
+  that the user proves.
+\item \textbf{No computational model.} Provers are deterministic and
+  unbounded; the knowledge error counts coin vectors; no extractor
+  is a function; no running time is bounded; no hardness assumption
+  is stated or reduced to. ``Unless the bases are related'' is a
+  disjunct in a conclusion.
+\item \textbf{Honest verifiers and perfect simulation only.}
+  Nothing about malicious verifiers, or statistical or
+  computational zero-knowledge. The pivot is zero-knowledge on
+  honest witness families only.
+\item \textbf{Limits of the hiding theorems.} They assume one base
+  is a power of the other. The run-hiding theorem assumes the
+  statement is satisfiable for \emph{every} value of the
+  commitment's randomness, fixes the challenge before the commitment
+  is sampled, and is for an honest verifier.
+\item \textbf{Limits of the repair theorem.} One shared variable,
+  branches without nested connectives, and fresh, distinct names for
+  the variables the repair introduces.
+\item \textbf{One global tree.} Sequencing concatenates arity lists,
+  so tree sizes multiply even for independent parts. There is no
+  parallel composition of multi-round terms, and nothing can be
+  sequenced after a primitive.
+\item \textbf{Thresholds.} At most $q - 1$ children; disjointness of
+  the children's contexts is shown sufficient, not necessary; the
+  threshold package is not related to the compiler's own expansion
+  of thresholds.
+\item \textbf{Outside the calculus.} The Fiat--Shamir
+  transformation, extracted code, and performance. The necessity
+  theorem is over one small group, which is enough for a
+  counterexample.
+\end{itemize}
+
+\section{Summary in ten sentences}
+
+\begin{enumerate}[nosep]
+\item A $\Sigma$-protocol proves knowledge of a witness in three
+  moves; special soundness says two answers to two challenges
+  yield a witness.
+\item Protocols compose: parallel for ``and'', simulate-one-side for
+  ``or''.
+\item The compositions forget variable names, so a secret used on
+  both sides of an ``and'' that contains an ``or'' is silently
+  treated as two secrets.
+\item \emph{Realisation} says when a protocol proves a statement
+  over named secrets, up to an escape proposition.
+\item Realisation is preserved by ``and'' exactly when the two sides
+  use disjoint variables, because two environments must be glued;
+  it is preserved by ``or'' unconditionally.
+\item That is the typing discipline of linear logic's $\tensor$ and
+  $\oplusop$, with secrets as resources, and the compiler's check
+  is its type checker.
+\item Committing to a shared secret is the contraction rule: same
+  protocol, stronger statement, and an escape saying the
+  commitment's bases are related.
+\item Multi-round protocols are typed by a list of arities, one per
+  coin, with one proof obligation per round.
+\item One adequacy theorem turns a typing derivation into
+  completeness, tree special soundness, a numeric knowledge error
+  and an extraction cost.
+\item Zero-knowledge is a separate judgement, because compressed
+  protocols are zero-knowledge only by virtue of one masking round
+  followed by rounds that hide nothing.
+\end{enumerate}
+
+\end{document}
