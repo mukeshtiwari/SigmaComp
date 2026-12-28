@@ -40,13 +40,13 @@ coins. Nothing is proved about verifiers that deviate, or about
 statistical or computational simulation. For the compressed pivot
 it is proved for honest witness families only.
 
-\paragraph{The repair hides, in two separate statements.}
-We prove that the repaired statement is sound
-(Theorem~\ref{thm:repair}), that the commitment it publishes hides
-the shared secret (Theorem~\ref{thm:hiding}), and that its protocol
-is simulable with the commitment as a public input. We do not
-combine the last two into one statement about a full run in which
-the commitment is sampled. The repair theorem is for one shared
+\paragraph{The repair.}
+The hiding theorems (Theorems~\ref{thm:hiding}
+and~\ref{thm:run-hiding}) assume that one base of the commitment is
+a power of the other, and Theorem~\ref{thm:run-hiding} takes as a
+hypothesis that the statement is satisfiable at every value of the
+commitment's randomness, which we do not derive from satisfiability
+at one. The repair theorem is for one shared
 variable and branches without nested connectives, and it assumes
 that the names the repair introduces are distinct.
 

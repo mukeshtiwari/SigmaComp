@@ -313,11 +313,43 @@ In a cyclic group of prime order such a $d$ always exists, and
 binding rests on the assumption that it cannot be computed. We do
 not formalise that assumption: the escape is a proposition about
 the bases, and the theorems say exactly what follows when it is
-false. Theorem~\ref{thm:hiding} is about the published commitment
-alone. That a run of the repaired protocol, whose responses reuse
-$r$, reveals nothing more about $x$ is the zero-knowledge law of the
-package with $K$ as a public input; we have not combined the two
-into one statement.
+false.
+
+Theorem~\ref{thm:hiding} is about the published commitment alone,
+and the responses of the repaired protocol use $r$ again. The
+verifier's view of a run is the commitment together with the
+transcript of the proof about it. Write $P_K$ for the package of
+the repaired statement when the commitment is $K$.
+
+\begin{theorem}[A run hides; \rocq{repair\_run\_hiding}]
+\label{thm:run-hiding}
+Suppose $A = B^d$ for some $d$, and let $c$ be a challenge. For
+every $x$ and every family $w_r$ of valid witnesses of
+$P_{A^x B^r}$, the distribution of
+\[
+  (K, a, z) \quad\text{with } r \text{ uniform},\;
+  K = A^x B^r,\; (a, z) \text{ the honest announcement and
+  response of } P_K \text{ at } w_r
+\]
+is the same as that of
+\[
+  (K, a, z) \quad\text{with } r \text{ uniform},\;
+  K = A^{x'} B^r,\; (a, z) \text{ the simulator's output for } P_K
+\]
+for every $x'$. If the original statement, with its commitment, is
+satisfiable for every $r$, such a family $w_r$ exists.
+\end{theorem}
+
+The second distribution mentions no witness, and with $x' = 0$ it
+is a simulator for the whole view. The proof composes the two
+ingredients: for each $r$ the zero-knowledge law of $P_K$ replaces
+the honest transcript by the simulated one, and then
+Theorem~\ref{thm:hiding}, in a form that allows a continuation that
+sees only the commitment (\rocq{pedersen\_hiding\_cont}), replaces
+$x$ by $x'$. The theorem is proved for any family of packages
+indexed by the commitment (\rocq{run\_hiding}); nothing in it is
+specific to the repair. It is for an honest verifier, whose
+challenge does not depend on $K$.
 
 \subsection{Threshold}
 

@@ -98,6 +98,7 @@ _build/default/src/Typed/Calculus.v
 _build/default/src/Typed/PivotTerm.v
 _build/default/src/Typed/PivotDerived.v
 _build/default/src/Typed/PedersenHiding.v
+_build/default/src/Typed/RepairHiding.v
 _build/default/src/Typed/SyntaxExamples.v
 _build/default/src/Typed/Examples.v
 _build/default/src/Examples/Prime.v

@@ -139,6 +139,7 @@ are proofs of knowledge.
 | A well-formed, well-typed DSL statement's package realises its denotation, with escape `False` | `wt_realises` | `Typed/DslTyped.v` |
 | The package of the Pedersen-repaired statement realises the original statement together with "the published commitment opens to `x`", with escape `A = B ^ d`; one shared variable, pure branches, fresh names assumed distinct | `repair_realises`, `repaired_knowledge_error` | `Typed/DslTyped.v` |
 | The repair's commitment `A^x · B^r` hides `x`: if `A = B ^ d` for some `d`, its distribution for uniform `r` is the same for every `x`, also after any continuation that sees only the commitment. The hypothesis is the escape of `repair_realises` | `pedersen_hiding`, `pedersen_hiding_cont` | `Typed/PedersenHiding.v` |
+| A run of the repaired protocol hides `x`: if `A = B ^ d`, then for a fixed challenge the commitment `A^x · B^r` (uniform `r`) together with the honest announcement and response is distributed as a commitment to any `x'` together with the simulator's output. Stated for any family of packages indexed by the commitment (`run_hiding`), and for the repaired statement, where a valid witness family also exists (`repair_run_hiding`). Needs: the original statement with its commitment is satisfiable at every value of `r` (`Hsat`, a hypothesis) | `run_hiding`, `repair_run_hiding`, `fin_choice` | `Typed/RepairHiding.v` |
 | The split is necessary: the unsound pattern has no derivation, and its compiled package does not realise its denotation (over the concrete small group of `CheckerNecessity.v`) | `unsound_ill_typed`, `unsound_not_realised` | `Examples/LinearNecessity.v` |
 | Threshold: children realised over pairwise-disjoint contexts inside `Δ` give "at least `thr` of the statements hold in one environment" | `realises_thresh`, `sty_thr` | `Typed/RuleLinearThresh.v`, `Typed/Syntax.v` |
 
@@ -207,11 +208,12 @@ The paper must not claim any of the following.
   malicious verifiers, computational or statistical variants.
 - For the derived pivot, only for the honest witness. A different
   valid opening at a fold round is not covered.
-- That a run of the repaired protocol hides the shared variable.
-  `pedersen_hiding` covers the commitment alone, and needs
-  `A = B ^ d`; the protocol's responses reuse the commitment's
-  randomness, and their simulation with the commitment as a public
-  input is `spkg_shvzk`, but the two are not combined.
+- For the repair's hiding (`repair_run_hiding`): the hypothesis
+  `Hsat` (satisfiability at every value of the commitment's
+  randomness) is not derived from satisfiability in one environment;
+  the bases `A`, `B` of the theorem are not tied to `genv An`,
+  `genv Bn` except through `Hsat`; the challenge is fixed before the
+  commitment is sampled; and `A = B ^ d` is assumed.
 
 **Soundness and knowledge error**
 
